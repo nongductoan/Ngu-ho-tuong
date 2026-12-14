@@ -1,0 +1,49 @@
+package com.example.myapp.data
+
+import com.example.myapp.data.db.BudgetEntity
+import com.example.myapp.data.db.DbData
+import com.example.myapp.data.db.GoalEntity
+import com.example.myapp.data.db.GroupEntity
+import com.example.myapp.data.db.GroupExpenseEntity
+import com.example.myapp.data.db.MemberEntity
+import com.example.myapp.data.db.PaidEntity
+import com.example.myapp.data.db.TxnEntity
+import com.example.myapp.data.db.WalletEntity
+import com.example.myapp.domain.FinanceData
+
+/** Chuyển đổi giữa model và bảng Room. */
+fun FinanceData.toDb(): DbData {
+    val members = mutableListOf<MemberEntity>()
+    val expenses = mutableListOf<GroupExpenseEntity>()
+    val paid = mutableListOf<PaidEntity>()
+    val groupRows = groups.mapIndexed { gi, g ->
+        g.members.forEachIndexed { i, m -> members += MemberEntity(g.id, i, m.id, m.name) }
+        g.expenses.forEachIndexed { i, e ->
+            expenses += GroupExpenseEntity(g.id, i, e.id, e.title, e.paidBy, e.amount, e.participants.joinToString(","))
+        }
+        g.paid.forEachIndexed { i, t -> paid += PaidEntity(g.id, i, t.from, t.to, t.amount) }
+        GroupEntity(g.id, gi, g.name)
+    }
+    return DbData(
+        wallets = wallets.mapIndexed { i, w -> WalletEntity(w.id, i, w.name, w.balance, w.iconKey) },
+        txns = txns.mapIndexed { i, t -> TxnEntity(t.id, i, t.title, t.categoryId, t.walletId, t.toWalletId, t.amount, t.type.name, t.day) },
+        budgets = budgets.mapIndexed { i, b -> BudgetEntity(b.categoryId, i, b.limit) },
+        goals = goals.mapIndexed { i, g -> GoalEntity(i, g.name, g.target, g.saved) },
+        groups = groupRows, members = members, expenses = expenses, paid = paid,
+    )
+}
+
+fun DbData.toModel() = FinanceData(
+    wallets = wallets.map { Wallet(it.id, it.name, it.balance, it.iconKey) },
+    txns = txns.map { Txn(it.id, it.title, it.categoryId, it.walletId, it.toWalletId, it.amount, TxType.valueOf(it.type), it.day) },
+    budgets = budgets.map { Budget(it.categoryId, it.limitAmount) },
+    goals = goals.map { Goal(it.name, it.target, it.saved) },
+    groups = groups.map { g ->
+        Group(
+            g.id, g.name,
+            members.filter { it.groupId == g.id }.map { Member(it.id, it.name) },
+            expenses.filter { it.groupId == g.id }.map { GroupExpense(it.id, it.title, it.paidBy, it.amount, it.participants.split(",").filter { p -> p.isNotEmpty() }) },
+            paid.filter { it.groupId == g.id }.map { Transfer(it.fromId, it.toId, it.amount) },
+        )
+    },
+)

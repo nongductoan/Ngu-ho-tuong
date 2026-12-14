@@ -62,11 +62,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,11 +75,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.myapp.data.AppStore
-import com.example.myapp.data.Auth
-import com.example.myapp.data.Route
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.myapp.ui.navigation.LocalNav
+import com.example.myapp.ui.navigation.Route
+import com.example.myapp.ui.viewmodel.appViewModel
+import com.example.myapp.domain.BudgetStatus
+import com.example.myapp.domain.Catalog
+import com.example.myapp.ui.icon
+import com.example.myapp.ui.viewmodel.OverviewViewModel
+import com.example.myapp.ui.viewmodel.ReportViewModel
+import com.example.myapp.ui.viewmodel.TransactionsViewModel
+import com.example.myapp.ui.viewmodel.AccountViewModel
 import com.example.myapp.data.TxType
-import com.example.myapp.data.Txn
 import com.example.myapp.data.vnd
 import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
@@ -103,7 +105,6 @@ import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.TxnRow
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
-import kotlinx.coroutines.launch
 
 private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -118,9 +119,10 @@ private val tabs = listOf(
 @Composable
 fun MainScreen() {
     val c = AppTheme.colors
+    val nav = LocalNav.current
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Box(Modifier.weight(1f)) {
-            when (AppStore.tab) {
+            when (nav.tab) {
                 0 -> OverviewScreen()
                 1 -> ReportScreen()
                 2 -> TransactionsScreen()
@@ -128,18 +130,18 @@ fun MainScreen() {
                 else -> AccountScreen()
             }
             val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-            when (AppStore.tab) {
-                0 -> AppFab({ AppStore.push(Route.AddTxn()) }, fabMod, label = "Thêm giao dịch")
-                2 -> AppFab({ AppStore.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
-                3 -> AppFab({ AppStore.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
+            when (nav.tab) {
+                0 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, label = "Thêm giao dịch")
+                2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
+                3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
             }
         }
         NavigationBar(containerColor = c.container, tonalElevation = 0.dp) {
             tabs.forEachIndexed { i, t ->
-                val on = AppStore.tab == i
+                val on = nav.tab == i
                 NavigationBarItem(
                     selected = on,
-                    onClick = { AppStore.tab = i },
+                    onClick = { nav.tab = i },
                     icon = { Icon(if (on) t.selectedIcon else t.icon, null) },
                     label = { Text(t.label, style = AppType.labelMedium, maxLines = 1) },
                     colors = NavigationBarItemDefaults.colors(
@@ -156,7 +158,11 @@ fun MainScreen() {
 @Composable
 fun OverviewScreen() {
     val c = AppTheme.colors
-    val hide = AppStore.hideBalance
+    val nav = LocalNav.current
+    val vm = appViewModel { OverviewViewModel(finance, auth, settings) }
+    val data by vm.data.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val hide = settings.hideBalance
     Column(Modifier.fillMaxSize()) {
         // Top app bar: avatar + lời chào + tìm kiếm + thông báo
         Row(
@@ -164,14 +170,14 @@ fun OverviewScreen() {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(c.tertiaryContainer), contentAlignment = Alignment.Center) {
-                Text(Auth.name.take(1).uppercase(), style = AppType.titleCard, color = c.onTertiaryContainer)
+                Text(vm.userName.take(1).uppercase(), style = AppType.titleCard, color = c.onTertiaryContainer)
             }
             Column(Modifier.weight(1f)) {
                 Text("Thứ Hai, 07/12/2026", style = AppType.label, color = c.textMuted)
-                Text("Xin chào, ${Auth.firstName}", style = AppType.titleCard, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Xin chào, ${vm.firstName}", style = AppType.titleCard, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row {
-                AppIconButton(Icons.Rounded.Search, "Tìm giao dịch", { AppStore.tab = 2 })
+                AppIconButton(Icons.Rounded.Search, "Tìm giao dịch", { nav.tab = 2 })
                 AppIconButton(Icons.Rounded.Notifications, "Thông báo", {})
             }
         }
@@ -182,34 +188,34 @@ fun OverviewScreen() {
             // Thẻ số dư (primaryContainer, bo 28)
             AppCard(fill = c.primaryDeep, radius = 28.dp, padding = 20.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tổng số dư · ${AppStore.wallets.size} ví", style = AppType.labelLarge, color = c.onDeep, modifier = Modifier.weight(1f))
+                    Text("Tổng số dư · ${data.wallets.size} ví", style = AppType.labelLarge, color = c.onDeep, modifier = Modifier.weight(1f))
                     AppIconButton(
                         if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         if (hide) "Hiện số dư" else "Ẩn số dư",
-                        { AppStore.hideBalance = !hide }, tint = c.onDeep,
+                        { vm.toggleHideBalance() }, tint = c.onDeep,
                     )
                 }
-                Text(if (hide) "••••••••" else AppStore.totalBalance.vnd(), style = AppType.amountL, color = c.onDeep)
+                Text(if (hide) "••••••••" else data.totalBalance.vnd(), style = AppType.amountL, color = c.onDeep)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniStat(Icons.Rounded.SouthWest, "Thu tháng 12", if (hide) "••••" else AppStore.monthIncome.vndSigned(true), Tone.Primary, c.primary, Modifier.weight(1f))
-                    MiniStat(Icons.Rounded.NorthEast, "Chi tháng 12", if (hide) "••••" else AppStore.monthExpense.vndSigned(false), Tone.Expense, c.expense, Modifier.weight(1f))
+                    MiniStat(Icons.Rounded.SouthWest, "Thu tháng 12", if (hide) "••••" else data.monthIncome.vndSigned(true), Tone.Primary, c.primary, Modifier.weight(1f))
+                    MiniStat(Icons.Rounded.NorthEast, "Chi tháng 12", if (hide) "••••" else data.monthExpense.vndSigned(false), Tone.Expense, c.expense, Modifier.weight(1f))
                 }
             }
             // Thao tác nhanh
             Row(Modifier.fillMaxWidth()) {
-                QuickAction(Icons.Rounded.NorthEast, "Thêm chi", Modifier.weight(1f)) { AppStore.push(Route.AddTxn(TxType.EXPENSE)) }
-                QuickAction(Icons.Rounded.SouthWest, "Thêm thu", Modifier.weight(1f)) { AppStore.push(Route.AddTxn(TxType.INCOME)) }
-                QuickAction(Icons.Rounded.SwapHoriz, "Chuyển ví", Modifier.weight(1f)) { AppStore.push(Route.AddTxn(TxType.TRANSFER)) }
-                QuickAction(Icons.Rounded.DocumentScanner, "Quét hóa đơn", Modifier.weight(1f)) { AppStore.push(Route.Scan) }
+                QuickAction(Icons.Rounded.NorthEast, "Thêm chi", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
+                QuickAction(Icons.Rounded.SouthWest, "Thêm thu", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.INCOME)) }
+                QuickAction(Icons.Rounded.SwapHoriz, "Chuyển ví", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
+                QuickAction(Icons.Rounded.DocumentScanner, "Quét hóa đơn", Modifier.weight(1f)) { nav.push(Route.Scan) }
             }
             // Ví
             Column {
-                SectionHeader("Ví của tôi", "Quản lý") { AppStore.push(Route.Wallets) }
+                SectionHeader("Ví của tôi", "Quản lý") { nav.push(Route.Wallets) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (w in AppStore.wallets.take(3)) {
+                    for (w in data.wallets.take(3)) {
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.card).clickable { AppStore.push(Route.Wallets) }.padding(12.dp),
+                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.card).clickable { nav.push(Route.Wallets) }.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             IconBadge(w.icon, Tone.Info, 32.dp)
@@ -223,19 +229,19 @@ fun OverviewScreen() {
             }
             // Ngân sách
             Column {
-                SectionHeader("Ngân sách tháng 12", "Xem tất cả") { AppStore.push(Route.Plan) }
+                SectionHeader("Ngân sách tháng 12", "Xem tất cả") { nav.push(Route.Plan) }
                 AppCard {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        for (b in AppStore.budgets) BudgetRow(b.categoryId, b.limit)
+                        for (status in data.budgetStatuses()) BudgetRow(status)
                     }
                 }
             }
             // Gần đây
             Column {
-                SectionHeader("Giao dịch gần đây", "Xem tất cả") { AppStore.tab = 2 }
+                SectionHeader("Giao dịch gần đây", "Xem tất cả") { nav.tab = 2 }
                 AppCard(padding = 0.dp) {
                     Spacer(Modifier.height(8.dp))
-                    AppStore.txns.sortedWith(compareByDescending<Txn> { it.day }.thenByDescending { it.id }).take(3).forEach { TxnRow(it) }
+                    data.recentFirst.take(3).forEach { TxnRow(it, data.wallets) }
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -273,9 +279,9 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, on
 }
 
 @Composable
-fun BudgetRow(categoryId: String, limit: Long) {
+fun BudgetRow(budget: BudgetStatus) {
     val c = AppTheme.colors
-    val used = AppStore.spent(categoryId)
+    val (cat, limit, used) = budget
     val ratio = used.toFloat() / limit
     val pct = (ratio * 100).toInt()
     val (tone, statusColor, status) = when {
@@ -283,7 +289,6 @@ fun BudgetRow(categoryId: String, limit: Long) {
         ratio >= 0.8f -> Triple(Tone.Warning, c.warningBar, "Đã dùng $pct%")
         else -> Triple(Tone.Info, c.textMuted, "Còn ${(limit - used).vnd()}")
     }
-    val cat = AppStore.category(categoryId)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconBadge(cat.icon, tone)
@@ -301,9 +306,10 @@ fun BudgetRow(categoryId: String, limit: Long) {
 @Composable
 fun ReportScreen() {
     val c = AppTheme.colors
-    var period by rememberSaveable { mutableIntStateOf(1) }
-    val parts = AppStore.expenseByCategory()
-    val total = AppStore.monthExpense
+    val vm = appViewModel { ReportViewModel(finance) }
+    val data by vm.data.collectAsStateWithLifecycle()
+    val parts = data.expenseByCategory()
+    val total = data.monthExpense
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
     Column(Modifier.fillMaxSize()) {
         TopBar("Báo cáo", actions = { AppIconButton(Icons.Rounded.Download, "Xuất báo cáo", {}) })
@@ -311,7 +317,7 @@ fun ReportScreen() {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Segmented(listOf("Tuần", "Tháng", "Năm", "Tùy chọn"), period) { period = it }
+            Segmented(listOf("Tuần", "Tháng", "Năm", "Tùy chọn"), vm.period) { vm.period = it }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Kỳ trước", {})
                 Text("Tháng 12/2026", style = AppType.titleCard, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
@@ -319,9 +325,9 @@ fun ReportScreen() {
             }
             AppCard(fill = c.container) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column { Text("Thu", style = AppType.label, color = c.textMuted); Text(AppStore.monthIncome.vndSigned(true), style = AppType.bodyBold, color = c.primary) }
+                    Column { Text("Thu", style = AppType.label, color = c.textMuted); Text(data.monthIncome.vndSigned(true), style = AppType.bodyBold, color = c.primary) }
                     Column { Text("Chi", style = AppType.label, color = c.textMuted); Text(total.vndSigned(false), style = AppType.bodyBold, color = c.expense) }
-                    Column(horizontalAlignment = Alignment.End) { Text("Còn lại", style = AppType.label, color = c.textMuted); Text((AppStore.monthIncome - total).vnd(), style = AppType.bodyBold, color = c.text) }
+                    Column(horizontalAlignment = Alignment.End) { Text("Còn lại", style = AppType.label, color = c.textMuted); Text((data.monthIncome - total).vnd(), style = AppType.bodyBold, color = c.text) }
                 }
             }
             AppCard {
@@ -376,12 +382,12 @@ fun ReportScreen() {
                     }
                 }
             }
-            val diff = Math.round((AppStore.prevMonthExpense - total) * 100.0 / AppStore.prevMonthExpense)
+            val diff = Math.round((Catalog.PREV_MONTH_EXPENSE - total) * 100.0 / Catalog.PREV_MONTH_EXPENSE)
             AppCard(fill = c.tertiaryContainer) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Lightbulb, null, tint = c.onTertiaryContainer)
                     Text(
-                        "Chi tháng này ${if (diff >= 0) "giảm" else "tăng"} ${kotlin.math.abs(diff)}% so với tháng 11 (${AppStore.prevMonthExpense.vnd()}).",
+                        "Chi tháng này ${if (diff >= 0) "giảm" else "tăng"} ${kotlin.math.abs(diff)}% so với tháng 11 (${Catalog.PREV_MONTH_EXPENSE.vnd()}).",
                         style = AppType.body, color = c.onTertiaryContainer,
                     )
                 }
@@ -394,13 +400,9 @@ fun ReportScreen() {
 @Composable
 fun TransactionsScreen() {
     val c = AppTheme.colors
-    var filter by rememberSaveable { mutableIntStateOf(0) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var toDelete by remember { mutableStateOf<Txn?>(null) }
-    val list = AppStore.txns
-        .filter { filter == 0 || (filter == 1 && it.type == TxType.EXPENSE) || (filter == 2 && it.type == TxType.INCOME) || (filter == 3 && it.type == TxType.TRANSFER) }
-        .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
-        .sortedWith(compareByDescending<Txn> { it.day }.thenByDescending { it.id })
+    val vm = appViewModel { TransactionsViewModel(finance) }
+    val data by vm.data.collectAsStateWithLifecycle()
+    val list = vm.visible(data)
     Column(Modifier.fillMaxSize()) {
         TopBar("Giao dịch")
         // Search bar M3
@@ -410,27 +412,27 @@ fun TransactionsScreen() {
         ) {
             Icon(Icons.Rounded.Search, null, tint = c.textMuted)
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Tìm giao dịch", style = AppType.bodyStrong, color = c.textMuted)
+                if (vm.query.isEmpty()) Text("Tìm giao dịch", style = AppType.bodyStrong, color = c.textMuted)
                 BasicTextField(
-                    query, { query = it }, singleLine = true,
+                    vm.query, { vm.query = it }, singleLine = true,
                     textStyle = AppType.bodyStrong.copy(color = c.text), cursorBrush = SolidColor(c.primary),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (query.isNotEmpty()) AppIconButton(Icons.Rounded.Close, "Xóa tìm kiếm", { query = "" }) else Spacer(Modifier.width(12.dp))
+            if (vm.query.isNotEmpty()) AppIconButton(Icons.Rounded.Close, "Xóa tìm kiếm", { vm.query = "" }) else Spacer(Modifier.width(12.dp))
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Tất cả", "Chi tiêu", "Thu nhập", "Chuyển ví").forEachIndexed { i, s -> AppChip(s, filter == i) { filter = i } }
+            listOf("Tất cả", "Chi tiêu", "Thu nhập", "Chuyển ví").forEachIndexed { i, s -> AppChip(s, vm.filter == i) { vm.filter = i } }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AppCard(fill = c.container, padding = 12.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Tháng 12 · ${AppStore.txns.size} giao dịch", style = AppType.caption, color = c.textMuted)
-                        Text("Còn lại ${(AppStore.monthIncome - AppStore.monthExpense).vnd()}", style = AppType.bodyBold, color = c.text)
+                        Text("Tháng 12 · ${data.txns.size} giao dịch", style = AppType.caption, color = c.textMuted)
+                        Text("Còn lại ${(data.monthIncome - data.monthExpense).vnd()}", style = AppType.bodyBold, color = c.text)
                     }
-                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 16.dp)) { Text("Thu", style = AppType.caption, color = c.textMuted); Text(AppStore.monthIncome.vndSigned(true), style = AppType.bodyBold, color = c.primary) }
-                    Column(horizontalAlignment = Alignment.End) { Text("Chi", style = AppType.caption, color = c.textMuted); Text(AppStore.monthExpense.vndSigned(false), style = AppType.bodyBold, color = c.expense) }
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 16.dp)) { Text("Thu", style = AppType.caption, color = c.textMuted); Text(data.monthIncome.vndSigned(true), style = AppType.bodyBold, color = c.primary) }
+                    Column(horizontalAlignment = Alignment.End) { Text("Chi", style = AppType.caption, color = c.textMuted); Text(data.monthExpense.vndSigned(false), style = AppType.bodyBold, color = c.expense) }
                 }
             }
             if (list.isEmpty()) {
@@ -442,24 +444,24 @@ fun TransactionsScreen() {
             }
             list.groupBy { it.day }.forEach { (day, items) ->
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
-                    Text(AppStore.dayLabel(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
+                    Text(Catalog.dayLabel(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
                     Text(if (sum >= 0) sum.vndSigned(true) else (-sum).vndSigned(false), style = AppType.labelMedium, color = c.textMuted)
                 }
                 AppCard(padding = 0.dp) {
-                    items.forEach { t -> TxnRow(t) { toDelete = t } }
+                    items.forEach { t -> TxnRow(t, data.wallets) { vm.toDelete = t } }
                 }
             }
         }
     }
-    toDelete?.let { t ->
+    vm.toDelete?.let { t ->
         AlertDialog(
-            onDismissRequest = { toDelete = null },
+            onDismissRequest = { vm.toDelete = null },
             icon = { Icon(Icons.Rounded.Delete, null) },
             title = { Text("Xóa giao dịch?") },
-            text = { Text("“${t.title} · ${t.amount.vnd()}” sẽ bị xóa và số dư ví ${AppStore.wallet(t.walletId).name} được hoàn lại. Không thể hoàn tác thao tác này.") },
-            confirmButton = { TextButton({ AppStore.deleteTxn(t); toDelete = null }) { Text("Xóa", color = c.expense) } },
-            dismissButton = { TextButton({ toDelete = null }) { Text("Hủy") } },
+            text = { Text("“${t.title} · ${t.amount.vnd()}” sẽ bị xóa và số dư ví ${data.walletName(t.walletId)} được hoàn lại. Không thể hoàn tác thao tác này.") },
+            confirmButton = { TextButton({ vm.confirmDelete() }) { Text("Xóa", color = c.expense) } },
+            dismissButton = { TextButton({ vm.toDelete = null }) { Text("Hủy") } },
         )
     }
 }
@@ -468,8 +470,11 @@ fun TransactionsScreen() {
 @Composable
 fun AccountScreen() {
     val c = AppTheme.colors
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val dark = AppStore.darkMode ?: androidx.compose.foundation.isSystemInDarkTheme()
+    val nav = LocalNav.current
+    val vm = appViewModel { AccountViewModel(finance, auth, settings) }
+    val data by vm.data.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val dark = settings.darkMode ?: androidx.compose.foundation.isSystemInDarkTheme()
     val chev: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted) }
     Column(Modifier.fillMaxSize()) {
         TopBar("Tài khoản")
@@ -477,11 +482,11 @@ fun AccountScreen() {
             AppCard(fill = c.primaryDeep) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Box(Modifier.size(56.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
-                        Text(Auth.name.take(1).uppercase(), style = AppType.titleScreen, color = c.onPrimary)
+                        Text(vm.name.take(1).uppercase(), style = AppType.titleScreen, color = c.onPrimary)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(Auth.name, style = AppType.titleScreen, color = c.onDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(Auth.email, style = AppType.body, color = c.onDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(vm.name, style = AppType.titleScreen, color = c.onDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(vm.email, style = AppType.body, color = c.onDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -494,19 +499,19 @@ fun AccountScreen() {
             }
             Text("Tài chính", style = AppType.labelMedium, color = c.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${AppStore.wallets.size} ví · ${AppStore.totalBalance.vnd()}", Tone.Plain, { AppStore.push(Route.Wallets) }, chev)
-                ListRow(Icons.Rounded.Category, "Danh mục", "${AppStore.categories.size} danh mục", Tone.Plain, { AppStore.push(Route.Categories) }, chev)
-                ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { AppStore.push(Route.Plan) }, chev)
+                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
+                ListRow(Icons.Rounded.Category, "Danh mục", "${vm.categoryCount} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
+                ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan) }, chev)
             }
             Text("Bảo mật và hiển thị", style = AppType.labelMedium, color = c.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.DarkMode, "Giao diện tối", if (AppStore.darkMode == null) "Theo hệ thống" else if (dark) "Đang bật" else "Đang tắt", Tone.Plain, { AppStore.darkMode = !dark }) {
-                    Switch(checked = dark, onCheckedChange = { AppStore.darkMode = it })
+                ListRow(Icons.Rounded.DarkMode, "Giao diện tối", if (settings.darkMode == null) "Theo hệ thống" else if (dark) "Đang bật" else "Đang tắt", Tone.Plain, { vm.setDarkMode(!dark) }) {
+                    Switch(checked = dark, onCheckedChange = { vm.setDarkMode(it) })
                 }
-                ListRow(Icons.Rounded.Lock, "Bảo mật", if (AppStore.pinEnabled) "Đã bật mã PIN" else "Chưa bật mã PIN", Tone.Plain, { AppStore.push(Route.Security) }, chev)
+                ListRow(Icons.Rounded.Lock, "Bảo mật", if (settings.pinEnabled) "Đã bật mã PIN" else "Chưa bật mã PIN", Tone.Plain, { nav.push(Route.Security) }, chev)
             }
             Spacer(Modifier.height(8.dp))
-            AppButton("Đăng xuất", { scope.launch { Auth.logout(); AppStore.reset(Route.Login) } }, style = BtnStyle.Danger, icon = Icons.AutoMirrored.Rounded.Logout)
+            AppButton("Đăng xuất", { vm.logout { nav.reset(Route.Login) } }, style = BtnStyle.Danger, icon = Icons.AutoMirrored.Rounded.Logout)
         }
     }
 }

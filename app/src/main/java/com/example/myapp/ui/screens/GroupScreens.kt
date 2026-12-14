@@ -2,6 +2,16 @@
 
 package com.example.myapp.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.myapp.ui.navigation.LocalNav
+import com.example.myapp.ui.navigation.Route
+import com.example.myapp.ui.viewmodel.appViewModel
+import com.example.myapp.domain.Catalog
+import com.example.myapp.ui.viewmodel.GroupsViewModel
+import com.example.myapp.ui.viewmodel.GroupDetailViewModel
+import com.example.myapp.ui.viewmodel.AddGroupExpenseViewModel
+import com.example.myapp.ui.viewmodel.AddGroupViewModel
+import com.example.myapp.ui.viewmodel.JoinGroupViewModel
 import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.SmallButton
 import androidx.compose.material.icons.rounded.Receipt
@@ -35,19 +45,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.myapp.data.AppStore
-import com.example.myapp.data.Group
-import com.example.myapp.data.GroupExpense
-import com.example.myapp.data.Member
-import com.example.myapp.data.Route
 import com.example.myapp.data.vnd
 import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
@@ -79,11 +81,14 @@ private fun MemberAvatar(name: String, index: Int) {
 @Composable
 fun GroupsScreen() {
     val c = AppTheme.colors
+    val nav = LocalNav.current
+    val vm = appViewModel { GroupsViewModel(finance) }
+    val data by vm.data.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         TopBar("Nhóm")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (AppStore.groups.isNotEmpty()) {
-                val all = AppStore.groups.map { it.balances()[AppStore.ME] ?: 0L }
+            if (data.groups.isNotEmpty()) {
+                val all = data.groups.map { it.balances()[Catalog.ME] ?: 0L }
                 AppCard(fill = c.container) {
                     Text("Tổng hợp các nhóm", style = AppType.caption, color = c.textMuted)
                     Row {
@@ -94,16 +99,16 @@ fun GroupsScreen() {
                     }
                 }
             }
-            if (AppStore.groups.isEmpty()) {
+            if (data.groups.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Groups, null, tint = c.outlineStrong, modifier = Modifier.size(48.dp))
                     Text("Chưa có nhóm nào", style = AppType.titleCard, color = c.text)
                     Text("Tạo nhóm để chia tiền chuyến đi, nhà trọ, bữa ăn...", style = AppType.body, color = c.textMuted)
                 }
             }
-            for (g in AppStore.groups) {
-                val mine = g.balances()[AppStore.ME] ?: 0L
-                AppCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable { AppStore.push(Route.GroupDetail(g.id)) }) {
+            for (g in data.groups) {
+                val mine = g.balances()[Catalog.ME] ?: 0L
+                AppCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable { nav.push(Route.GroupDetail(g.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.primaryDeep), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Groups, null, tint = c.onDeep)
@@ -134,7 +139,7 @@ fun GroupsScreen() {
                     }
                 }
             }
-            AppButton("Tham gia bằng mã mời", { AppStore.push(Route.JoinGroup) }, style = BtnStyle.Secondary, icon = Icons.Rounded.QrCodeScanner)
+            AppButton("Tham gia bằng mã mời", { nav.push(Route.JoinGroup) }, style = BtnStyle.Secondary, icon = Icons.Rounded.QrCodeScanner)
         }
     }
 }
@@ -143,12 +148,15 @@ fun GroupsScreen() {
 @Composable
 fun GroupDetailScreen(id: String) {
     val c = AppTheme.colors
-    val g = AppStore.group(id)
+    val nav = LocalNav.current
+    val vm = appViewModel { GroupDetailViewModel(finance, id) }
+    val data by vm.data.collectAsStateWithLifecycle()
+    val g = data.group(id) ?: return
     val balances = g.balances()
     val suggestions = g.suggestions()
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("", onBack = { AppStore.pop() })
+            TopBar("", onBack = { nav.pop() })
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                 Text(g.name, style = AppType.headline, color = c.text)
                 Text("${g.members.size} thành viên · ${g.expenses.size} khoản chi · mã mời ${g.id.uppercase().padEnd(6, 'X').take(6)}", style = AppType.body, color = c.textMuted)
@@ -173,7 +181,7 @@ fun GroupDetailScreen(id: String) {
                     for (t in suggestions) {
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("${g.memberName(t.from)} trả ${g.memberName(t.to)} ${t.amount.vnd()}", style = AppType.body, color = c.text, modifier = Modifier.weight(1f))
-                            SmallButton("Đã trả", { g.paid.add(t) }, icon = Icons.Rounded.Check)
+                            SmallButton("Đã trả", { vm.markPaid(t) }, icon = Icons.Rounded.Check)
                         }
                     }
                 }
@@ -184,7 +192,7 @@ fun GroupDetailScreen(id: String) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             MemberAvatar(m.name, i)
                             Column(Modifier.weight(1f)) {
-                                Text(if (m.id == AppStore.ME) "${m.name} (bạn)" else m.name, style = AppType.bodyStrong, color = c.text)
+                                Text(if (m.id == Catalog.ME) "${m.name} (bạn)" else m.name, style = AppType.bodyStrong, color = c.text)
                                 Text(when { b > 0 -> "Được nhận lại"; b < 0 -> "Còn nợ"; else -> "Đã cân bằng" }, style = AppType.body, color = c.textMuted)
                             }
                             Text(
@@ -204,7 +212,7 @@ fun GroupDetailScreen(id: String) {
                 }
             }
         }
-        AppFab({ AppStore.push(Route.AddGroupExpense(id)) }, Modifier.align(Alignment.BottomEnd).padding(16.dp), label = "Thêm khoản chi")
+        AppFab({ nav.push(Route.AddGroupExpense(id)) }, Modifier.align(Alignment.BottomEnd).padding(16.dp), label = "Thêm khoản chi")
     }
 }
 
@@ -212,29 +220,26 @@ fun GroupDetailScreen(id: String) {
 @Composable
 fun AddGroupExpenseScreen(id: String) {
     val c = AppTheme.colors
-    val g = AppStore.group(id)
-    var title by rememberSaveable { mutableStateOf("") }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var paidBy by rememberSaveable { mutableStateOf(AppStore.ME) }
-    var selected by rememberSaveable { mutableStateOf(g.members.joinToString(",") { it.id }) }
-    var tried by rememberSaveable { mutableStateOf(false) }
-    val sel = selected.split(",").filter { it.isNotEmpty() }
-    val amountVal = amount.toLongOrNull() ?: 0L
+    val nav = LocalNav.current
+    val vm = appViewModel { AddGroupExpenseViewModel(finance, id) }
+    val g = vm.group ?: return
+    val sel = vm.selected
+    val amountVal = vm.amountValue
     Column(Modifier.fillMaxSize().background(c.surface)) {
-        TopBar("Thêm khoản chi", onBack = { AppStore.pop() })
+        TopBar("Thêm khoản chi", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppField("Nội dung", title, { title = it }, placeholder = "Ví dụ: Tiền khách sạn", error = if (tried && title.isBlank()) "Vui lòng nhập nội dung" else null)
-            AppField("Số tiền (đ)", amount, { amount = it.filter { ch -> ch.isDigit() }.take(12) }, placeholder = "0", keyboardType = KeyboardType.Number,
-                error = if (tried && amountVal <= 0) "Số tiền phải lớn hơn 0" else null)
+            AppField("Nội dung", vm.title, { vm.title = it }, placeholder = "Ví dụ: Tiền khách sạn", error = vm.titleError)
+            AppField("Số tiền (đ)", vm.amount, vm::onAmount, placeholder = "0", keyboardType = KeyboardType.Number,
+                error = vm.amountError)
             Text("Ai trả?", style = AppType.label, color = c.textMuted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { g.members.forEach { AppChip(it.name, paidBy == it.id) { paidBy = it.id } } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { g.members.forEach { AppChip(it.name, vm.paidBy == it.id) { vm.paidBy = it.id } } }
             Text("Chia cho", style = AppType.label, color = c.textMuted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 g.members.forEach { m ->
-                    AppChip(m.name, m.id in sel) { selected = (if (m.id in sel) sel - m.id else sel + m.id).joinToString(",") }
+                    AppChip(m.name, m.id in sel) { vm.toggle(m.id) }
                 }
             }
-            if (tried && sel.isEmpty()) Text("Chọn ít nhất một người", style = AppType.caption, color = c.expense)
+            if (vm.selectionError) Text("Chọn ít nhất một người", style = AppType.caption, color = c.expense)
             if (sel.isNotEmpty() && amountVal > 0) {
                 AppCard(fill = c.primaryTint, border = false, radius = 16.dp, padding = 12.dp) {
                     Text("Chia đều: mỗi người ${(amountVal / sel.size).vnd()}", style = AppType.bodyStrong, color = c.onTint)
@@ -242,13 +247,7 @@ fun AddGroupExpenseScreen(id: String) {
             }
         }
         Column(Modifier.padding(20.dp)) {
-            AppButton("Lưu khoản chi", {
-                tried = true
-                if (title.isNotBlank() && amountVal > 0 && sel.isNotEmpty()) {
-                    g.expenses.add(GroupExpense(System.nanoTime(), title.trim(), paidBy, amountVal, sel))
-                    AppStore.pop()
-                }
-            })
+            AppButton("Lưu khoản chi", { if (vm.save()) nav.pop() })
         }
     }
 }
@@ -257,24 +256,16 @@ fun AddGroupExpenseScreen(id: String) {
 @Composable
 fun AddGroupScreen() {
     val c = AppTheme.colors
-    var name by rememberSaveable { mutableStateOf("") }
-    var members by rememberSaveable { mutableStateOf("") }
-    var tried by rememberSaveable { mutableStateOf(false) }
+    val nav = LocalNav.current
+    val vm = appViewModel { AddGroupViewModel(finance) }
     Column(Modifier.fillMaxSize().background(c.surface)) {
-        TopBar("Tạo nhóm", onBack = { AppStore.pop() })
+        TopBar("Tạo nhóm", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppField("Tên nhóm", name, { name = it }, placeholder = "Ví dụ: Đi Sapa", error = if (tried && name.isBlank()) "Vui lòng nhập tên nhóm" else null)
-            AppField("Thành viên", members, { members = it }, placeholder = "Bình, Chi, Dũng", helper = "Ngăn cách bằng dấu phẩy. Bạn luôn là thành viên.")
+            AppField("Tên nhóm", vm.name, { vm.name = it }, placeholder = "Ví dụ: Đi Sapa", error = vm.nameError)
+            AppField("Thành viên", vm.members, { vm.members = it }, placeholder = "Bình, Chi, Dũng", helper = "Ngăn cách bằng dấu phẩy. Bạn luôn là thành viên.")
         }
         Column(Modifier.padding(20.dp)) {
-            AppButton("Tạo nhóm", {
-                tried = true
-                if (name.isNotBlank()) {
-                    val others = members.split(",").map { it.trim() }.filter { it.isNotEmpty() }.mapIndexed { i, n -> Member("n${i + 10}", n) }
-                    AppStore.groups.add(Group("g${AppStore.groups.size + 1}", name.trim(), listOf(Member(AppStore.ME, "An")) + others, emptyList()))
-                    AppStore.pop()
-                }
-            })
+            AppButton("Tạo nhóm", { if (vm.save()) nav.pop() })
         }
     }
 }
@@ -283,23 +274,17 @@ fun AddGroupScreen() {
 @Composable
 fun JoinGroupScreen() {
     val c = AppTheme.colors
-    var code by rememberSaveable { mutableStateOf("") }
-    var tried by rememberSaveable { mutableStateOf(false) }
+    val nav = LocalNav.current
+    val vm = appViewModel { JoinGroupViewModel(finance) }
     Column(Modifier.fillMaxSize().background(c.surface)) {
-        TopBar("Tham gia nhóm", onBack = { AppStore.pop() })
+        TopBar("Tham gia nhóm", onBack = { nav.pop() })
         Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Nhập mã mời gồm 6 ký tự do chủ nhóm chia sẻ.", style = AppType.body, color = c.textMuted)
-            AppField("Mã mời", code, { code = it.uppercase().take(6) }, placeholder = "DALAT1",
-                error = if (tried && code.length != 6) "Mã mời gồm đúng 6 ký tự" else null)
+            AppField("Mã mời", vm.code, vm::onCode, placeholder = "DALAT1",
+                error = vm.codeError)
         }
         Column(Modifier.padding(20.dp)) {
-            AppButton("Tham gia", {
-                tried = true
-                if (code.length == 6) {
-                    AppStore.groups.add(Group("j$code", "Nhóm $code", listOf(Member(AppStore.ME, "An"), Member("x1", "Hà")), emptyList()))
-                    AppStore.pop()
-                }
-            })
+            AppButton("Tham gia", { if (vm.join()) nav.pop() })
         }
     }
 }

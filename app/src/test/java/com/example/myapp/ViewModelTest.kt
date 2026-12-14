@@ -1,0 +1,79 @@
+package com.example.myapp
+
+import com.example.myapp.data.AuthRepository
+import com.example.myapp.data.FinanceRepository
+import com.example.myapp.data.SampleData
+import com.example.myapp.data.Session
+import com.example.myapp.data.TxType
+import com.example.myapp.domain.FinanceData
+import com.example.myapp.ui.viewmodel.AddTxnViewModel
+import com.example.myapp.ui.viewmodel.LoginViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+private class FakeFinance : FinanceRepository {
+    override val data = MutableStateFlow(SampleData)
+    override fun update(change: (FinanceData) -> FinanceData) = data.update(change)
+    override suspend fun openUser(email: String) = Unit
+    override suspend fun closeUser() = Unit
+}
+
+private class FakeAuth : AuthRepository {
+    override val session = MutableStateFlow<Session?>(null)
+    override suspend fun register(name: String, email: String, pass: String): String? = null
+    override suspend fun login(email: String, pass: String): String? =
+        if (pass == "matkhau123") null else "Email hoặc mật khẩu không đúng"
+    override suspend fun resetPassword(email: String): String? = null
+    override suspend fun demoGoogle() = Unit
+    override suspend fun logout() = Unit
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ViewModelTest {
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun addTxnRejectsEmptyAmount() {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        assertFalse(vm.save())
+        assertEquals("Số tiền phải lớn hơn 0", vm.amountError)
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test fun addTxnSavesThroughRepository() {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.onAmount("45.000đ")
+        assertTrue(vm.save())
+        val saved = repo.data.value.txns.first()
+        assertEquals(45_000L, saved.amount)
+        assertEquals("Ăn uống", saved.title)
+    }
+
+    @Test fun loginShowsErrorAndSucceeds() {
+        val vm = LoginViewModel(FakeAuth())
+        var done = false
+        vm.email = "a@example.com"
+        vm.onPassword("sai")
+        vm.login { done = true }
+        assertEquals("Email hoặc mật khẩu không đúng", vm.passwordError)
+        assertFalse(done)
+        vm.onPassword("matkhau123")
+        vm.login { done = true }
+        assertNull(vm.passwordError)
+        assertTrue(done)
+    }
+}
