@@ -1,0 +1,153 @@
+package com.example.myapp.data.db
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+// Cột `pos` giữ nguyên thứ tự phần tử trong danh sách giao diện.
+
+@Entity(tableName = "wallets")
+data class WalletEntity(@PrimaryKey val id: String, val pos: Int, val name: String, val balance: Long, val iconKey: String)
+
+@Entity(tableName = "txns")
+data class TxnEntity(
+    @PrimaryKey val id: Long, val pos: Int, val title: String, val categoryId: String,
+    val walletId: String, val toWalletId: String?, val amount: Long, val type: String, val day: Int,
+)
+
+@Entity(tableName = "budgets")
+data class BudgetEntity(@PrimaryKey val categoryId: String, val pos: Int, val limitAmount: Long)
+
+@Entity(tableName = "goals")
+data class GoalEntity(@PrimaryKey val pos: Int, val name: String, val target: Long, val saved: Long)
+
+@Entity(tableName = "groups")
+data class GroupEntity(@PrimaryKey val id: String, val pos: Int, val name: String)
+
+@Entity(tableName = "members", primaryKeys = ["groupId", "pos"])
+data class MemberEntity(val groupId: String, val pos: Int, val id: String, val name: String)
+
+@Entity(tableName = "group_expenses", primaryKeys = ["groupId", "pos"])
+data class GroupExpenseEntity(
+    val groupId: String, val pos: Int, val id: Long, val title: String,
+    val paidBy: String, val amount: Long, val participants: String,
+)
+
+@Entity(tableName = "group_paid", primaryKeys = ["groupId", "pos"])
+data class PaidEntity(val groupId: String, val pos: Int, val fromId: String, val toId: String, val amount: Long)
+
+@Entity(tableName = "users")
+data class UserEntity(@PrimaryKey val email: String, val name: String, val salt: String, val hash: String)
+
+/** Toàn bộ dữ liệu cần lưu, dùng để đọc/ghi một lần trong một giao dịch. */
+class DbData(
+    val wallets: List<WalletEntity>, val txns: List<TxnEntity>, val budgets: List<BudgetEntity>,
+    val goals: List<GoalEntity>, val groups: List<GroupEntity>, val members: List<MemberEntity>,
+    val expenses: List<GroupExpenseEntity>, val paid: List<PaidEntity>,
+)
+
+@Dao
+abstract class DataDao {
+    @Query("SELECT * FROM wallets ORDER BY pos") abstract suspend fun wallets(): List<WalletEntity>
+    @Query("SELECT * FROM txns ORDER BY pos") abstract suspend fun txns(): List<TxnEntity>
+    @Query("SELECT * FROM budgets ORDER BY pos") abstract suspend fun budgets(): List<BudgetEntity>
+    @Query("SELECT * FROM goals ORDER BY pos") abstract suspend fun goals(): List<GoalEntity>
+    @Query("SELECT * FROM groups ORDER BY pos") abstract suspend fun groups(): List<GroupEntity>
+    @Query("SELECT * FROM members ORDER BY groupId, pos") abstract suspend fun members(): List<MemberEntity>
+    @Query("SELECT * FROM group_expenses ORDER BY groupId, pos") abstract suspend fun expenses(): List<GroupExpenseEntity>
+    @Query("SELECT * FROM group_paid ORDER BY groupId, pos") abstract suspend fun paid(): List<PaidEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putWallets(l: List<WalletEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putTxns(l: List<TxnEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putBudgets(l: List<BudgetEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putGoals(l: List<GoalEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putGroups(l: List<GroupEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putMembers(l: List<MemberEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putExpenses(l: List<GroupExpenseEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putPaid(l: List<PaidEntity>)
+
+    @Query("DELETE FROM wallets") abstract suspend fun clearWallets()
+    @Query("DELETE FROM txns") abstract suspend fun clearTxns()
+    @Query("DELETE FROM budgets") abstract suspend fun clearBudgets()
+    @Query("DELETE FROM goals") abstract suspend fun clearGoals()
+    @Query("DELETE FROM groups") abstract suspend fun clearGroups()
+    @Query("DELETE FROM members") abstract suspend fun clearMembers()
+    @Query("DELETE FROM group_expenses") abstract suspend fun clearExpenses()
+    @Query("DELETE FROM group_paid") abstract suspend fun clearPaid()
+
+    @Transaction
+    open suspend fun load() = DbData(wallets(), txns(), budgets(), goals(), groups(), members(), expenses(), paid())
+
+    @Transaction
+    open suspend fun replaceAll(d: DbData) {
+        clearWallets(); clearTxns(); clearBudgets(); clearGoals(); clearGroups(); clearMembers(); clearExpenses(); clearPaid()
+        putWallets(d.wallets); putTxns(d.txns); putBudgets(d.budgets); putGoals(d.goals)
+        putGroups(d.groups); putMembers(d.members); putExpenses(d.expenses); putPaid(d.paid)
+    }
+}
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `users` (`email` TEXT NOT NULL, `name` TEXT NOT NULL, `salt` TEXT NOT NULL, `hash` TEXT NOT NULL, PRIMARY KEY(`email`))")
+    }
+}
+
+@Dao
+interface UserDao {
+    @Query("SELECT * FROM users WHERE email = :email") suspend fun user(email: String): UserEntity?
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun addUser(u: UserEntity)
+}
+
+/** Cơ sở dữ liệu tài khoản (và dữ liệu cũ trước khi tách theo user, chỉ để chuyển sang user đầu tiên). */
+@Database(
+    entities = [
+        WalletEntity::class, TxnEntity::class, BudgetEntity::class, GoalEntity::class,
+        GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class, UserEntity::class,
+    ],
+    version = 2,
+    exportSchema = false,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun dao(): DataDao
+    abstract fun users(): UserDao
+
+    companion object {
+        @Volatile private var instance: AppDatabase? = null
+        fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "finance.db")
+                .addMigrations(MIGRATION_1_2).build().also { instance = it }
+        }
+    }
+}
+
+/** Dữ liệu tài chính của MỘT người dùng: mỗi tài khoản có một file database riêng. */
+@Database(
+    entities = [
+        WalletEntity::class, TxnEntity::class, BudgetEntity::class, GoalEntity::class,
+        GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class,
+    ],
+    version = 1,
+    exportSchema = false,
+)
+abstract class DataDatabase : RoomDatabase() {
+    abstract fun dao(): DataDao
+
+    companion object {
+        private val open = HashMap<String, DataDatabase>()
+        @Synchronized
+        fun forUser(context: Context, email: String): DataDatabase = open.getOrPut(email) {
+            val safe = email.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + email.lowercase().hashCode().toString(16)
+            Room.databaseBuilder(context.applicationContext, DataDatabase::class.java, "data_$safe.db").build()
+        }
+    }
+}
