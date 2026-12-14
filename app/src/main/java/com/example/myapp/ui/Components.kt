@@ -50,7 +50,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.myapp.data.AppStore
+import com.example.myapp.data.Wallet
+import com.example.myapp.domain.Catalog
 import com.example.myapp.data.TxType
 import com.example.myapp.data.Txn
 import com.example.myapp.data.vnd
@@ -368,12 +369,13 @@ fun toneFor(t: Txn): Tone = when {
 
 /** List item M3 3 phần cho một giao dịch: icon tròn, tiêu đề + dòng phụ, số tiền. */
 @Composable
-fun TxnRow(t: Txn, onClick: () -> Unit = {}) {
+fun TxnRow(t: Txn, wallets: List<Wallet>, onClick: () -> Unit = {}) {
     val c = AppTheme.colors
-    val cat = AppStore.category(t.categoryId)
+    val cat = Catalog.category(t.categoryId)
+    fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
     val meta = if (t.type == TxType.TRANSFER) {
-        "${AppStore.wallet(t.walletId).name} → ${t.toWalletId?.let { AppStore.wallet(it).name } ?: "?"}"
-    } else "${cat.name} · ${AppStore.wallet(t.walletId).name}"
+        "${walletName(t.walletId)} → ${t.toWalletId?.let { walletName(it) } ?: "?"}"
+    } else "${cat.name} · ${walletName(t.walletId)}"
     val (amountText, amountColor) = when (t.type) {
         TxType.EXPENSE -> t.amount.vndSigned(false) to c.expense
         TxType.INCOME -> t.amount.vndSigned(true) to c.primary

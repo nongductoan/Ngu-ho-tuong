@@ -1,14 +1,15 @@
 package com.example.myapp.data
 
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.abs
+
+/** Model thuần Kotlin (không phụ thuộc Android/Compose) và bất biến. */
 
 enum class TxType(val label: String) { EXPENSE("Chi tiêu"), INCOME("Thu nhập"), TRANSFER("Chuyển ví") }
 
-data class Category(val id: String, val name: String, val icon: ImageVector, val type: TxType)
+data class Category(val id: String, val name: String, val type: TxType)
 
-data class Wallet(val id: String, val name: String, val balance: Long, val icon: ImageVector)
+/** [iconKey]: "cash", "bank" hoặc "wallet"; tầng giao diện đổi sang biểu tượng. */
+data class Wallet(val id: String, val name: String, val balance: Long, val iconKey: String)
 
 data class Txn(
     val id: Long,
@@ -37,10 +38,13 @@ data class GroupExpense(
 
 data class Transfer(val from: String, val to: String, val amount: Long)
 
-class Group(val id: String, val name: String, val members: List<Member>, initial: List<GroupExpense>) {
-    val expenses = mutableStateListOf<GroupExpense>().also { it.addAll(initial) }
-    val paid = mutableStateListOf<Transfer>()
-
+data class Group(
+    val id: String,
+    val name: String,
+    val members: List<Member>,
+    val expenses: List<GroupExpense> = emptyList(),
+    val paid: List<Transfer> = emptyList(),
+) {
     val total: Long get() = expenses.sumOf { it.amount }
 
     fun memberName(id: String) = members.firstOrNull { it.id == id }?.name ?: "?"
@@ -78,26 +82,6 @@ class Group(val id: String, val name: String, val members: List<Member>, initial
         }
         return res
     }
-}
-
-sealed interface Route {
-    data object Intro : Route
-    data object Login : Route
-    data object Register : Route
-    data object Forgot : Route
-    data object Main : Route
-    data class AddTxn(val type: TxType = TxType.EXPENSE) : Route
-    data object Scan : Route
-    data object ConfirmOcr : Route
-    data object Plan : Route
-    data object Wallets : Route
-    data object Categories : Route
-    data object Security : Route
-    data object Lock : Route
-    data object JoinGroup : Route
-    data object AddGroup : Route
-    data class GroupDetail(val id: String) : Route
-    data class AddGroupExpense(val id: String) : Route
 }
 
 /** Định dạng tiền Việt: 18.450.000 đ */
