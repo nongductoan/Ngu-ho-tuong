@@ -16,7 +16,6 @@ import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.SmallButton
 import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,8 +59,6 @@ import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
 import com.example.myapp.ui.AppFab
 import com.example.myapp.ui.BtnStyle
-import com.example.myapp.ui.Divider
-import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.SectionHeader
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
@@ -82,6 +78,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.myapp.data.ExpenseBook
 import com.example.myapp.data.OnlineExpense
 import com.example.myapp.ui.viewmodel.OnlineExpenseViewModel
+import com.example.myapp.data.SharedGroup
+import com.example.myapp.data.Transfer
+import com.example.myapp.data.summary
+import androidx.compose.runtime.remember
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
 
@@ -1022,6 +1022,14 @@ fun OnlineGroupDetailScreen(id: String) {
                         }
 
                         item {
+                            DebtPanel(
+                                group,
+                                book,
+                                expenseVm
+                            )
+                        }
+
+                        item {
                             SectionHeader(
                                 "Khoản chi (${book.rows.size})"
                             )
@@ -1102,7 +1110,11 @@ fun OnlineGroupDetailScreen(id: String) {
 
                             SelectionContainer {
                                 Text(
-                                    "UID: $uid",
+                                    if (book.uid == state.viewerUid) {
+                                        "${book.names[uid].orEmpty()}  UID: $uid"
+                                    } else {
+                                        "UID: $uid"
+                                    },
                                     style = AppType.body,
                                     color = c.textMuted
                                 )
@@ -1260,5 +1272,221 @@ private fun ExpenseForm(
             )
         }
 
+    }
+}
+
+@Composable
+private fun PaymentButton(
+    title: String,
+    t: Transfer,
+    vm: OnlineExpenseViewModel,
+    action: () -> Unit
+) {
+    var open by remember(t, title) {
+        mutableStateOf(false)
+    }
+
+    TextButton(
+        onClick = { open = true },
+        enabled = !vm.busy
+    ) {
+        Text(title)
+    }
+
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = {
+                Text(title)
+            },
+
+            text = {
+                Text(
+                    "Từ UID ${t.from}\n" + "Đến UID ${t.to}\n" + "Số tiền ${t.amount.vnd()}\n" +
+                            "Chỉ ghi sổ. Hãy đối chiếu giao dịch thực tế trước khi xác nhận."
+                )
+            },
+
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        open = false
+                        action()
+                    },
+                    enabled = !vm.busy
+
+                ) {
+                    Text("Xác nhận")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { open = false }
+                ) {
+                    Text("Quay lại")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DebtPanel(
+    group: SharedGroup,
+    book: ExpenseBook,
+    vm: OnlineExpenseViewModel
+) {
+    val c = AppTheme.colors
+
+    val debt = remember(group, book) {
+        book.summary(group)
+    }
+
+    if (debt == null) {
+        Text(
+            "Chưa khớp dữ liệu nhóm. Vui lòng tải lại.",
+            color = c.expense
+        )
+
+        return
+    }
+
+    fun line(t: Transfer) = "${book.label(t.from)} → " + "${book.label(t.to)} · " + t.amount.vnd()
+
+    AppCard {
+        SectionHeader("Công nợ")
+
+        debt.balances.forEach { (uid, amount) ->
+            val text = when {
+                amount > 0 -> "được nhận ${amount.vnd()}"
+
+                amount < 0 -> "còn nợ ${(-amount).vnd()}"
+
+                else -> "đã cân bằng"
+            }
+
+            Text(
+                "${book.label(uid)} · $text",
+                color = c.text
+            )
+        }
+
+        val pending = book.payments.filter { it.status == "pending" }
+
+        val waiting = pending.flatMap {
+            listOf(
+                it.transfer.from,
+                it.transfer.to
+            )
+        }.toSet()
+
+        val available = debt.plan.filter {
+            it.from !in waiting && it.to !in waiting
+        }
+
+        if (available.isNotEmpty() || pending.isEmpty()) {
+            SectionHeader("Gợi ý thanh toán")
+
+            if (debt.plan.isEmpty()) {
+                Text(
+                    "Không còn công nợ.",
+                    color = c.text
+                )
+            }
+
+            available.forEach { step ->
+                val t = step.copy(
+                    amount = step.amount.coerceAtMost(999_999_999_999L)
+                )
+
+                Text(
+                    line(t),
+                    color = c.text
+                )
+
+                if (t.from == book.uid) {
+                    PaymentButton(
+                        "Tôi đã chuyển",
+                        t,
+                        vm
+                    ) {
+                        vm.report(book, t)
+                    }
+                }
+            }
+        }
+
+        if (pending.isNotEmpty()) {
+            SectionHeader("Chờ xác nhận")
+
+            pending.forEach { p ->
+                val t = p.transfer
+                Text(
+                    line(t),
+                    color = c.text
+                )
+
+                if (book.uid == t.to) {
+                    PaymentButton(
+                        "Đã nhận đủ",
+                        t,
+                        vm
+                    ) {
+                        vm.resolve(
+                            book,
+                            p,
+                            "confirmed"
+                        )
+                    }
+
+                    PaymentButton(
+                        "Từ chối",
+                        t,
+                        vm
+                    ) {
+                        vm.resolve(
+                            book,
+                            p,
+                            "rejected"
+                        )
+                    }
+                }
+
+                if (book.uid == t.from) {
+                    PaymentButton(
+                        "Hủy báo chuyển",
+                        t,
+                        vm
+                    ) {
+                        vm.resolve(
+                            book,
+                            p,
+                            "cancelled"
+                        )
+                    }
+                }
+            }
+        }
+
+        val done = book.payments.filter { it.status != "pending" }
+
+        if (done.isNotEmpty()) {
+            SectionHeader("Lịch sử gần đây")
+        }
+
+        done.take(5).forEach { p ->
+            val status = when (p.status) {
+                "confirmed" -> "Đã nhận"
+
+                "rejected" -> "Đã từ chối"
+
+                else -> "Đã hủy"
+            }
+
+            Text(
+                "$status · ${line(p.transfer)}",
+                color = c.textMuted
+            )
+        }
     }
 }

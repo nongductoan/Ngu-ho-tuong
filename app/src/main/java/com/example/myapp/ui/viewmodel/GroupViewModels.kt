@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import com.example.myapp.data.ExpenseBook
 import com.example.myapp.data.OnlineExpense
 import com.example.myapp.data.OnlineExpenseRepository
+import com.example.myapp.data.Payment
 
 class GroupsViewModel(
     finance: FinanceRepository,
@@ -739,4 +740,32 @@ class OnlineExpenseViewModel(
         }
     }
 
+    fun report(
+        book: ExpenseBook,
+        t: Transfer
+    ) = submit(book.uid) {
+        repo.report(
+            id,
+            book.uid,
+            book,
+            t
+        )
+
+        "Đang chờ người nhận xác nhận."
+    }
+
+    fun resolve(
+        book: ExpenseBook,
+        p: Payment,
+        status: String
+    ) = submit(book.uid) {
+        repo.resolve(
+            id,
+            book.uid,
+            p,
+            status
+        )
+
+        "Đã cập nhật trạng thái thanh toán."
+    }
 }
