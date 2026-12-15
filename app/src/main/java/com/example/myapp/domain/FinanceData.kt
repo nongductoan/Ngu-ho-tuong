@@ -97,6 +97,15 @@ data class FinanceData(
 ) {
     // ---- Tính toán ----
     val totalBalance: Long get() = wallets.sumOf { it.balance }
+
+    // Tổng tiền đã tiết kiệm
+    val totalSaved: Long
+        get() = goals.sumOf { it.saved }
+
+    // Tổng tài sản gồm tiền trong ví và tiền tiết kiệm
+    val totalAssets: Long
+        get() = totalBalance + totalSaved
+
     val totalIncome: Long
         get() = txns
             .filter { it.type == TxType.INCOME }
@@ -333,8 +342,67 @@ data class FinanceData(
         )
     }
 
-    fun deposit(goalIndex: Int, amount: Long) =
-        copy(goals = goals.mapIndexed { i, g -> if (i == goalIndex) g.copy(saved = g.saved + amount) else g })
+    fun deposit(
+        goalIndex: Int,
+        walletId: String,
+        amount: Long
+    ): FinanceData {
+        require(amount > 0L) {
+            "Số tiền phải lớn hơn 0"
+        }
+
+        require(goalIndex in goals.indices) {
+            "Mục tiêu tiết kiệm không tồn tại"
+        }
+
+        val goal = goals[goalIndex]
+
+        val wallet = requireNotNull(
+            wallets.firstOrNull { it.id == walletId }
+        ) {
+            "Ví không tồn tại"
+        }
+
+        require(wallet.balance >= amount) {
+            "Số dư ví không đủ"
+        }
+
+        require(goal.saved < goal.target) {
+            "Mục tiêu đã hoàn thành"
+        }
+
+        val remaining = goal.target - goal.saved
+
+        require(amount <= remaining) {
+            "Số tiền vượt quá số tiền còn thiếu"
+        }
+
+        // Trừ tiền từ ví nguồn
+        val updatedWallets = wallets.adjust(
+            walletId,
+            -amount
+        )
+
+        // Cộng tiền vào mục tiêu tiết kiệm
+        val updatedGoals = goals.mapIndexed { index, currentGoal ->
+
+            if (index == goalIndex) {
+
+                currentGoal.copy(
+                    saved = currentGoal.saved + amount
+                )
+
+            } else {
+
+                currentGoal
+            }
+        }
+
+        return copy(
+            wallets = updatedWallets,
+            goals = updatedGoals
+        )
+    }
 
     fun addGroup(group: Group) = copy(groups = groups + group)
 

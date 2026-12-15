@@ -303,15 +303,101 @@ fun PlanScreen() {
     }
 
     vm.depositIndex?.let { i ->
-        AlertDialog(
-            onDismissRequest = { vm.closeDeposit() },
-            title = { Text("Nạp tiền: ${data.goals[i].name}") },
-            text = { AppField("Số tiền (đ)", vm.depositAmount, vm::onDepositAmount, keyboardType = KeyboardType.Number, placeholder = "500000") },
-            confirmButton = {
-                TextButton({ vm.saveDeposit() }) { Text("Nạp") }
-            },
-            dismissButton = { TextButton({ vm.closeDeposit() }) { Text("Hủy") } },
-        )
+        val goal = data.goals.getOrNull(i)
+
+        if (goal != null) {
+
+            val selectedWallet = data.wallets.firstOrNull {
+                it.id == vm.depositWalletId
+            }
+
+            AlertDialog(
+
+                onDismissRequest = vm::closeDeposit,
+
+                title = {
+                    Text("Nạp tiền: ${goal.name}")
+                },
+
+                text = {
+
+                    Column(
+                        modifier = Modifier.verticalScroll(
+                            rememberScrollState()
+                        ),
+                        verticalArrangement =
+                            Arrangement.spacedBy(12.dp)
+                    ) {
+
+                        Text(
+                            "Còn thiếu: ${
+                                (goal.target - goal.saved)
+                                    .coerceAtLeast(0L)
+                                    .vnd()
+                            }",
+                            style = AppType.bodyBold
+                        )
+
+                        Text(
+                            "Chọn ví nguồn",
+                            style = AppType.body
+                        )
+
+                        FlowRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+
+                            data.wallets.forEach { wallet ->
+
+                                AppChip(
+                                    wallet.name,
+                                    vm.depositWalletId == wallet.id
+                                ) {
+                                    vm.selectDepositWallet(wallet.id)
+                                }
+                            }
+                        }
+
+                        selectedWallet?.let { wallet ->
+
+                            Text(
+                                "Số dư: ${wallet.balance.vnd()}",
+                                style = AppType.body,
+                                color = c.textMuted
+                            )
+                        }
+
+                        AppField(
+                            label = "Số tiền (đ)",
+                            value = vm.depositAmount,
+                            onChange = vm::onDepositAmount,
+                            keyboardType = KeyboardType.Number,
+                            placeholder = "500000",
+                            error = vm.depositError
+                        )
+                    }
+                },
+
+                confirmButton = {
+
+                    TextButton(
+                        onClick = { vm.saveDeposit() },
+                        enabled = selectedWallet != null
+                    ) {
+                        Text("Nạp")
+                    }
+                },
+
+                dismissButton = {
+                    TextButton(
+                        onClick = vm::closeDeposit
+                    ) {
+                        Text("Hủy")
+                    }
+                }
+            )
+        }
     }
 }
 

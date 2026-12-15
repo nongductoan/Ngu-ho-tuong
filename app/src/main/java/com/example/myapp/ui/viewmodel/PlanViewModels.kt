@@ -187,30 +187,101 @@ class PlanViewModel(
     var depositAmount by mutableStateOf("")
         private set
 
+    var depositWalletId by mutableStateOf("")
+        private set
+
+    var depositError by mutableStateOf<String?>(null)
+        private set
+
+    // Mở hộp thoại nạp tiền
     fun openDeposit(index: Int) {
-        depositAmount = ""
+
+        if (index !in data.value.goals.indices) return
+
         depositIndex = index
+        depositAmount = ""
+        depositError = null
+
+        depositWalletId =
+            data.value.wallets.firstOrNull()?.id ?: ""
     }
 
+    // Đóng hộp thoại
     fun closeDeposit() {
         depositIndex = null
+        depositAmount = ""
+        depositWalletId = ""
+        depositError = null
     }
 
+    // Chọn ví nguồn
+    fun selectDepositWallet(walletId: String) {
+        depositWalletId = walletId
+        depositError = null
+    }
+
+    // Nhập số tiền
     fun onDepositAmount(value: String) {
-        depositAmount = digits(value)
+        depositAmount = value
+        depositError = null
     }
 
-    fun saveDeposit() {
-        val index = depositIndex ?: return
-        val value = depositAmount.toLongOrNull() ?: 0L
+    // Xác nhận nạp tiền
+    fun saveDeposit(): Boolean {
 
-        if (value <= 0) return
+        val index = depositIndex ?: return false
 
-        finance.update {
-            it.deposit(index, value)
+        if (depositWalletId.isBlank()) {
+            depositError = "Vui lòng chọn ví"
+            return false
         }
 
-        depositIndex = null
+        if (depositAmount.isBlank()) {
+            depositError = "Vui lòng nhập số tiền"
+            return false
+        }
+
+        if (depositAmount.any { it !in '0'..'9' }) {
+            depositError = "Số tiền chỉ được chứa chữ số"
+            return false
+        }
+
+        if (depositAmount.length > 12) {
+            depositError = "Số tiền tối đa 12 chữ số"
+            return false
+        }
+
+        val amount = depositAmount.toLongOrNull()
+
+        if (amount == null || amount <= 0L) {
+            depositError = "Số tiền phải lớn hơn 0"
+            return false
+        }
+
+        val walletId = depositWalletId
+
+        return try {
+
+            finance.update { current ->
+
+                current.deposit(
+                    goalIndex = index,
+                    walletId = walletId,
+                    amount = amount
+                )
+            }
+
+            closeDeposit()
+
+            true
+
+        } catch (e: IllegalArgumentException) {
+
+            depositError = e.message
+                ?: "Không thể nạp tiền"
+
+            false
+        }
     }
 }
 
