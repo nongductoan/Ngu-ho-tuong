@@ -71,6 +71,7 @@ import com.example.myapp.ui.theme.AppType
 import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.InviteInbox
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalLocale
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
 
@@ -751,7 +752,7 @@ private fun InviteActions(
     }.forEach { invite ->
         val expires = java.text.SimpleDateFormat(
             "dd/MM HH:mm:ss",
-            java.util.Locale.getDefault()
+            LocalLocale.current.platformLocale
         ).format(
             java.util.Date(
                 invite.createdAt.toDate().time + 600_000L
