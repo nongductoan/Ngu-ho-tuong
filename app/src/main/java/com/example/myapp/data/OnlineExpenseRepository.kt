@@ -12,7 +12,8 @@ data class OnlineExpense(
     val amount: Long = 0,
     val paidBy: String,
     val participants: List<String>,
-    val author: String
+    val author: String,
+    val voided: Boolean = false
 ) {
     fun validate(
         group: SharedGroup,
@@ -66,8 +67,14 @@ class OnlineExpenseRepository(
 
     private fun Query.confirmed() =
         snapshots(MetadataChanges.INCLUDE)
-            .filter { !it.metadata.isFromCache && !it.metadata.hasPendingWrites() }
-            .map { it.documents }
+            .filter { !it.metadata.hasPendingWrites() }
+            .map {
+                if (it.metadata.isFromCache) {
+                    null
+                } else {
+                    it.documents
+                }
+            }
 
     private fun readPayment(
         doc: DocumentSnapshot
@@ -109,6 +116,16 @@ class OnlineExpenseRepository(
                 .confirmed()
 
         ) { profiles, docs, receipts ->
+            if (
+                profiles == null ||
+                docs == null ||
+                receipts == null
+            ) {
+                return@combine ExpenseBook(
+                    error = "Đang chờ máy chủ xác nhận dữ liệu."
+                )
+            }
+
             val names = profiles.associate {
                 it.id to requireNotNull(
                     it.getString("name")
@@ -118,6 +135,7 @@ class OnlineExpenseRepository(
             val rows = docs.map { d ->
                 OnlineExpense(
                     id = d.id,
+                    voided = d.contains("voidedAt"),
                     title = requireNotNull(
                         d.getString("title")
                     ),
@@ -142,7 +160,7 @@ class OnlineExpenseRepository(
                 rows,
                 payments = receipts.map(::readPayment)
             )
-        }
+        }.flowOn(kotlinx.coroutines.Dispatchers.Default)
     }
 
     suspend fun rename(
@@ -240,12 +258,7 @@ class OnlineExpenseRepository(
         p: Payment,
         status: String
     ) {
-        require(
-            (uid == p.transfer.to && status in listOf("confirmed", "rejected"))
-                    ||
-                    (uid == p.transfer.from && status == "cancelled")
-
-        ) {
+        require(p.allows(uid, status)) {
             "Bạn không được thực hiện thao tác này"
         }
 
@@ -256,9 +269,7 @@ class OnlineExpenseRepository(
         db.runTransaction { tx ->
             val doc = tx.get(ref)
 
-            require(
-                p.status == "pending" && doc.exists() && readPayment(doc) == p
-            ) {
+            require(doc.exists() && readPayment(doc) == p) {
                 "Yêu cầu đã thay đổi"
             }
 
@@ -268,6 +279,58 @@ class OnlineExpenseRepository(
                 mapOf<String, Any>(
                     "status" to status,
                     "resolvedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            Unit
+
+        }.await()
+    }
+
+    suspend fun voidExpense(
+        id: String,
+        uid: String,
+        row: OnlineExpense
+    ) {
+        require(row.author == uid && !row.voided) {
+            "Không thể hủy khoản chi này"
+        }
+
+        val ref = groupRef(id)
+            .collection("expenses")
+            .document(row.id)
+
+        db.runTransaction { tx ->
+            tx.update(
+                ref,
+                "voidedAt",
+                FieldValue.serverTimestamp()
+            )
+
+            Unit
+
+        }.await()
+    }
+
+    suspend fun leave(
+        group: SharedGroup,
+        uid: String
+    ) {
+        val ref = groupRef(group.id)
+
+        db.runTransaction { tx ->
+            val data = requireNotNull(
+                tx.get(ref).data
+            )
+            require(SharedGroup.fromDocument(group.id, data) == group) {
+                "Nhóm vừa thay đổi. Hãy kiểm tra lại."
+            }
+
+            tx.update(
+                ref,
+                mapOf<String, Any>(
+                    "ledgerUids" to group.accountingOrder,
+                    "memberUids" to (group.memberUids - uid)
                 )
             )
 

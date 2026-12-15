@@ -107,4 +107,101 @@ class PaymentTest {
 
         assertTrue(b.copy(payments = paid).summary(g)!!.balances.values.all { it == 0L })
     }
+
+    @Test
+    fun voidKeepsHistoryButRemovesDebt() {
+        val b = book.copy(
+            rows = listOf(
+                row.copy(voided = true)
+            )
+        )
+
+        assertEquals(1, b.rows.size)
+
+        assertTrue(b.summary(group)!!.balances.values.all { it == 0L })
+    }
+
+    @Test
+    fun reversalNeedsBothSides() {
+        val p = Payment(
+            "b_0",
+            t,
+            "confirmed"
+        )
+
+        val undo = p.copy(
+            status = "undo"
+        )
+
+        assertTrue(p.allows("a", "undo"))
+
+        assertFalse(p.allows("b", "undo"))
+
+        assertFalse(undo.allows("a", "reversed"))
+
+        assertTrue(undo.allows("b", "reversed"))
+
+        fun state(s: String) = book.copy(
+            payments = listOf(p.copy(status = s))
+        ).summary(group)!!
+
+        assertTrue(state("undo").plan.isEmpty())
+
+        assertEquals(listOf(t), state("reversed").plan)
+
+        assertFalse(state("confirmed").fits(t))
+    }
+
+    @Test
+    fun exitKeepsOldOrderAndDoesNotExposeGroup() {
+        assertFalse(book.canLeave(group, book.summary(group)!!))
+
+        val paid = book.copy(
+            payments = listOf(
+                Payment(
+                    "b_0",
+                    t,
+                    "confirmed"
+                )
+            )
+        )
+
+        assertTrue(paid.canLeave(group, paid.summary(group)!!))
+
+        val left = group.copy(
+            memberUids = listOf("a"),
+            ledgerUids = listOf("a", "b")
+        )
+
+        assertNull(paid.summary(left))
+
+        val owner = paid.copy(uid = "a")
+
+        assertEquals(owner.summary(group), owner.summary(left))
+
+        assertFalse(owner.canLeave(left, owner.summary(left)!!))
+
+        val back = left.copy(
+            memberUids = listOf("a", "c", "b")
+        )
+
+        assertEquals(listOf("a", "b", "c"), back.accountingOrder)
+    }
+
+    @Test
+    fun largeBookStaysBalanced() {
+        val many = book.copy(
+            rows = List(10000) {
+                row.copy(
+                    id = it.toString()
+                )
+            }
+        )
+
+        val net = many.summary(group)!!.balances
+
+        assertEquals(600000000L, net.getValue("a").toLong())
+
+        assertEquals(0L, net.values.sum())
+    }
 }

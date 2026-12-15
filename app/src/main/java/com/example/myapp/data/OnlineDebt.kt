@@ -24,23 +24,25 @@ fun ExpenseBook.summary(
     val ledger = Group(
         id = group.id,
         name = group.name,
-        members = group.memberUids.map {
+        members = group.accountingOrder.map {
             Member(
                 it,
                 names[it] ?: it
             )
         },
-        expenses = rows.mapIndexed { i, row ->
-            GroupExpense(
-                id = i.toLong(),
-                title = row.title,
-                paidBy = row.paidBy,
-                amount = row.amount,
-                participants = row.participants
-            )
+        expenses = rows
+            .filterNot { it.voided }
+            .mapIndexed { i, row ->
+                GroupExpense(
+                    id = i.toLong(),
+                    title = row.title,
+                    paidBy = row.paidBy,
+                    amount = row.amount,
+                    participants = row.participants
+                )
         },
         paid = payments
-            .filter { it.status == "confirmed" }
+            .filter { it.status == "confirmed" || it.status == "undo" }
             .map { it.transfer }
     )
 
@@ -138,3 +140,32 @@ private fun shortestPlan(
         }
     )
 }
+
+fun Payment.allows(
+    uid: String,
+    next: String
+): Boolean {
+    val sender = uid == transfer.from
+
+    val receiver = uid == transfer.to
+
+    return when (status) {
+        "pending" -> (receiver && next in listOf("confirmed", "rejected")) || (sender && next == "cancelled")
+        "confirmed" -> receiver && next == "undo"
+        "undo" -> (sender && next == "reversed") || ( (sender || receiver) && next == "confirmed" )
+        else -> false
+    }
+}
+
+fun ExpenseBook.canLeave(
+    group: SharedGroup,
+    debt: DebtSummary
+): Boolean =
+    group.isMember(uid) &&
+            !group.isOwner(uid) &&
+            debt.balances[uid] == 0L &&
+            payments.none {
+                it.status in listOf("pending", "undo") && (it.transfer.from == uid || it.transfer.to == uid)
+            }
+
+fun DebtSummary.fits(t: Transfer): Boolean = t.amount > 0 && (balances[t.from] ?: 0L) <= -t.amount && (balances[t.to] ?: 0L) >= t.amount
