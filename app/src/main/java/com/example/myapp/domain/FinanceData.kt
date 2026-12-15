@@ -95,7 +95,11 @@ data class FinanceData(
     val budgets: List<Budget> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val groups: List<Group> = emptyList(),
+    val categories: List<Category> = emptyList(),
 ) {
+    val effectiveCategories: List<Category>
+        get() = categories.ifEmpty { Catalog.categories }
+
     // ---- Tính toán ----
     val totalBalance: Long get() = wallets.sumOf { it.balance }
 
@@ -127,6 +131,9 @@ data class FinanceData(
     val monthExpense: Long
         get() = totalExpense
     val recentFirst: List<Txn> get() = txns.sortedWith(compareByDescending<Txn> { it.day }.thenByDescending { it.id })
+
+    fun category(id: String): Category =
+        effectiveCategories.firstOrNull { it.id == id } ?: Catalog.category(id)
 
     fun forMonth(
         date: Int = FinanceDate.today()
@@ -167,10 +174,11 @@ data class FinanceData(
     fun spent(categoryId: String): Long =
         txns.filter { it.type == TxType.EXPENSE && it.categoryId == categoryId }.sumOf { it.amount }
 
-    fun budgetStatuses(): List<BudgetStatus> = budgets.map { BudgetStatus(Catalog.category(it.categoryId), it.limit, spent(it.categoryId)) }
+    fun budgetStatuses(): List<BudgetStatus> =
+        budgets.map { BudgetStatus(category(it.categoryId), it.limit, spent(it.categoryId)) }
 
     fun expenseByCategory(): List<Pair<Category, Long>> =
-        Catalog.categories.filter { it.type == TxType.EXPENSE }
+        effectiveCategories.filter { it.type == TxType.EXPENSE }
             .map { it to spent(it.id) }
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
@@ -258,6 +266,74 @@ data class FinanceData(
 
     fun addWallet(name: String, balance: Long) = copy(wallets = wallets + Wallet("w${nextId()}", name, balance, "wallet"))
 
+    fun addCategory(
+        name: String,
+        type: TxType,
+        iconKey: String = "category",
+        colorHex: Long = 0xFF4CAF50
+    ): FinanceData {
+        val trimmedName = name.trim()
+        require(trimmedName.isNotEmpty()) { "Tên danh mục không được để trống" }
+        require(type != TxType.TRANSFER) { "Không thể tạo danh mục chuyển ví" }
+
+        val current = effectiveCategories
+        require(current.none { it.type == type && it.name.equals(trimmedName, ignoreCase = true) }) {
+            "Danh mục '$trimmedName' đã tồn tại"
+        }
+
+        val newCat = Category(
+            id = "cat_${System.currentTimeMillis()}",
+            name = trimmedName,
+            type = type,
+            iconKey = iconKey,
+            colorHex = colorHex,
+            pos = current.size
+        )
+        return copy(categories = current + newCat)
+    }
+
+    fun updateCategory(
+        id: String,
+        newName: String,
+        newIconKey: String,
+        newColorHex: Long
+    ): FinanceData {
+        val trimmedName = newName.trim()
+        require(trimmedName.isNotEmpty()) { "Tên danh mục không được để trống" }
+
+        val current = effectiveCategories
+        val target = requireNotNull(current.firstOrNull { it.id == id }) { "Không tìm thấy danh mục" }
+
+        require(current.none { it.id != id && it.type == target.type && it.name.equals(trimmedName, ignoreCase = true) }) {
+            "Tên danh mục đã bị trùng"
+        }
+
+        val updated = current.map {
+            if (it.id == id) it.copy(name = trimmedName, iconKey = newIconKey, colorHex = newColorHex) else it
+        }
+        return copy(categories = updated)
+    }
+
+    fun deleteCategory(id: String): FinanceData {
+        val current = effectiveCategories
+        val target = requireNotNull(current.firstOrNull { it.id == id }) { "Không tìm thấy danh mục" }
+        require(target.type != TxType.TRANSFER) { "Không thể xóa danh mục hệ thống" }
+
+        val sameTypeRemaining = current.filter { it.id != id && it.type == target.type }
+        require(sameTypeRemaining.isNotEmpty()) { "Phải giữ lại ít nhất một danh mục ${target.type.label.lowercase()}" }
+
+        // Chuyển các giao dịch cũ thuộc danh mục bị xóa sang danh mục đầu tiên cùng loại để không mất dữ liệu
+        val fallbackId = sameTypeRemaining.first().id
+        val updatedTxns = txns.map { if (it.categoryId == id) it.copy(categoryId = fallbackId) else it }
+        val updatedBudgets = budgets.filterNot { it.categoryId == id }
+
+        return copy(
+            categories = current.filterNot { it.id == id },
+            txns = updatedTxns,
+            budgets = updatedBudgets
+        )
+    }
+
     fun addBudget(
         categoryId: String,
         limit: Long
@@ -268,9 +344,8 @@ data class FinanceData(
         }
 
         require(
-            Catalog.categories.any {
-                it.id == categoryId &&
-                        it.type == TxType.EXPENSE
+            effectiveCategories.any {
+                it.id == categoryId && it.type == TxType.EXPENSE
             }
         ) {
             "Danh mục chi tiêu không hợp lệ"

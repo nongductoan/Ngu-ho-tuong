@@ -6,7 +6,14 @@ import kotlin.math.abs
 
 enum class TxType(val label: String) { EXPENSE("Chi tiêu"), INCOME("Thu nhập"), TRANSFER("Chuyển ví") }
 
-data class Category(val id: String, val name: String, val type: TxType)
+data class Category(
+    val id: String,
+    val name: String,
+    val type: TxType,
+    val iconKey: String = "category",
+    val colorHex: Long = 0xFF4CAF50,
+    val pos: Int = 0,
+)
 
 /** [iconKey]: "cash", "bank" hoặc "wallet"; tầng giao diện đổi sang biểu tượng. */
 data class Wallet(val id: String, val name: String, val balance: Long, val iconKey: String)
