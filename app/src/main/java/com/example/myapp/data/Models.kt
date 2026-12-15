@@ -19,7 +19,7 @@ data class Txn(
     val toWalletId: String? = null,
     val amount: Long,
     val type: TxType,
-    val day: Int, // ngày trong tháng 12/2026
+    val day: Int, // Ngày giao dịch theo định dạng YYYYMMDD
 )
 
 data class Budget(val categoryId: String, val limit: Long)

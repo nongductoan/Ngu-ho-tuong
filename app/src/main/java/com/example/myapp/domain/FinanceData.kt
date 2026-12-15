@@ -12,10 +12,8 @@ import com.example.myapp.data.Wallet
 
 /** Danh mục và hằng số dùng chung. */
 object Catalog {
-    const val TODAY = 7 // 07/12/2026
     const val ME = "m1"
     const val PREV_MONTH_EXPENSE = 7_420_000L
-    private val weekdays = arrayOf("Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật")
 
     val categories = listOf(
         Category("food", "Ăn uống", TxType.EXPENSE),
@@ -32,8 +30,7 @@ object Catalog {
     fun category(id: String) = categories.firstOrNull { it.id == id } ?: categories.first()
 
     fun dayLabel(day: Int): String {
-        val d = "%02d/12".format(day)
-        return if (day == TODAY) "Hôm nay · $d" else "${weekdays[day % 7]} · $d"
+        return FinanceDate.label(day)
     }
 }
 
@@ -81,16 +78,63 @@ data class FinanceData(
         map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it }
 
     fun addTxn(
-        title: String, amount: Long, type: TxType, categoryId: String,
-        walletId: String, toWalletId: String? = null, day: Int = Catalog.TODAY,
+        title: String,
+        amount: Long,
+        type: TxType,
+        categoryId: String,
+        walletId: String,
+        toWalletId: String? = null,
+        day: Int = FinanceDate.today()
     ): FinanceData {
-        val t = Txn(nextId(), title, categoryId, walletId, toWalletId, amount, type, day)
-        val w = when (type) {
-            TxType.EXPENSE -> wallets.adjust(walletId, -amount)
-            TxType.INCOME -> wallets.adjust(walletId, amount)
-            TxType.TRANSFER -> wallets.adjust(walletId, -amount).let { l -> toWalletId?.let { l.adjust(it, amount) } ?: l }
+        require(FinanceDate.isValid(day)) {
+            "Ngày giao dịch không hợp lệ"
         }
-        return copy(txns = listOf(t) + txns, wallets = w)
+
+        val t = Txn(
+            id = nextId(),
+            title = title,
+            categoryId = categoryId,
+            walletId = walletId,
+            toWalletId = toWalletId,
+            amount = amount,
+            type = type,
+            day = day
+        )
+
+        val w = when (type) {
+            TxType.EXPENSE ->
+                wallets.adjust(walletId, -amount)
+
+            TxType.INCOME ->
+                wallets.adjust(walletId, amount)
+
+            TxType.TRANSFER -> {
+                requireNotNull(toWalletId) {
+                    "Chưa chọn ví đích"
+                }
+
+                require(walletId != toWalletId) {
+                    "Ví nguồn và ví đích phải khác nhau"
+                }
+
+                require(wallets.any { it.id == toWalletId }) {
+                    "Ví đích không tồn tại"
+                }
+
+                require(wallets.any { it.id == walletId }) {
+                    "Ví nguồn không tồn tại"
+                }
+
+                wallets
+                    .adjust(walletId, -amount)
+                    .adjust(toWalletId, amount)
+            }
+        }
+
+        return copy(
+            txns = listOf(t) + txns,
+            wallets = w
+        )
     }
 
     /** Xóa giao dịch và hoàn lại số dư ví. */
