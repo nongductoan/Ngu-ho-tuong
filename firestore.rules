@@ -49,7 +49,9 @@ service cloud.firestore {
           ).data.status in [
                 'confirmed',
                 'rejected',
-                'cancelled'
+                'cancelled',
+                'undo',
+                'reversed'
           ];
         }
 
@@ -92,16 +94,27 @@ service cloud.firestore {
         }
 
         function canResolve(old, d) {
-          return old.status == 'pending'
-              && d.diff(old).affectedKeys().hasOnly([
-                    'status',
-                    'resolvedAt'
-              ])
+          let sender = request.auth.uid == old.sender;
 
+          let receiver = request.auth.uid == old.receiver;
+
+          let ids = get(/databases/$(database)/documents/sharedGroups/$(groupId)).data.memberUids;
+
+          return d.diff(old).affectedKeys().hasOnly(['status', 'resolvedAt'])
               && d.resolvedAt == request.time
-
-              && ((request.auth.uid == old.receiver && d.status in ['confirmed', 'rejected'])
-                  || (request.auth.uid == old.sender && d.status == 'cancelled'));
+              && (
+                    (old.status == 'pending'
+                        && (
+                              (receiver && d.status in ['confirmed', 'rejected']) || (sender && d.status == 'cancelled')
+                        )
+                    )
+                          || (old.status == 'confirmed' && receiver && old.sender in ids && d.status == 'undo')
+                          || (old.status == 'undo'
+                              && (
+                                  (sender && d.status == 'reversed') || ((sender || receiver) && d.status == 'confirmed')
+                              )
+                          )
+              );
         }
 
         allow read: if member();
@@ -168,7 +181,20 @@ service cloud.firestore {
         allow create: if member()
             && validExpense(request.resource.data);
 
-        allow update, delete: if false;
+        allow update: if member()
+            && resource.data.author == request.auth.uid
+
+            && !('voidedAt' in resource.data)
+
+                && request.resource.data
+                .diff(resource.data)
+                .affectedKeys()
+                .hasOnly(['voidedAt'])
+
+                && request.resource.data.voidedAt
+                    == request.time;
+
+        allow delete: if false;
       }
 
       // Chỉ thành viên được đọc nhóm
@@ -230,6 +256,27 @@ service cloud.firestore {
 
                 && !existsAfter(path);
       }
+
+      function leaving(old, d) {
+        let uid = request.auth.uid;
+
+        let empty = [''].removeAll(['']);
+        let history = old.get('ledgerUids', empty);
+
+        return uid in old.memberUids
+            && uid != old.ownerUid
+            && d.diff(old)
+            .affectedKeys()
+            .hasOnly([
+                  'memberUids',
+                  'ledgerUids'
+            ])
+            && d.memberUids == old.memberUids.removeAll([uid])
+
+            && d.ledgerUids == history.concat(old.memberUids.removeAll(history));
+      }
+
+      allow update: if signedIn() && leaving(resource.data, request.resource.data);
 
       // Chỉ chủ nhóm được duyệt thành viên
       allow update: if signedIn()
