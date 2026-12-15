@@ -63,9 +63,33 @@ class AccountViewModel(
     val email get() = auth.session.value?.email.orEmpty()
     val categoryCount = Catalog.categories.size
 
+    var loggingOut by mutableStateOf(false)
+        private set
+
+    var logoutError by mutableStateOf<String?>(null)
+        private set
+
     fun setDarkMode(on: Boolean) = settingsRepo.update { it.copy(darkMode = on) }
 
     fun logout(onDone: () -> Unit) {
-        viewModelScope.launch { auth.logout(); onDone() }
+        if (loggingOut) return
+
+        loggingOut = true
+        logoutError = null
+
+        viewModelScope.launch {
+            try {
+                auth.logout()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logoutError = "Không thể hoàn tất đăng xuất. Hãy kiểm tra dung lượng máy và thử lại."
+                return@launch
+            } finally {
+                loggingOut = false
+            }
+
+            onDone()
+        }
     }
 }
