@@ -76,6 +76,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.example.myapp.ui.viewmodel.OnlineGroupDetailViewModel
 import com.example.myapp.ui.viewmodel.OnlineDetailState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.myapp.data.ExpenseBook
+import com.example.myapp.data.OnlineExpense
+import com.example.myapp.ui.viewmodel.OnlineExpenseViewModel
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
 
@@ -905,7 +911,15 @@ fun OnlineGroupDetailScreen(id: String) {
 
             is OnlineDetailState.Ready -> {
                 val group = state.group
+                val expenseVm = appViewModel {
+                    OnlineExpenseViewModel(
+                        id,
+                        onlineExpenses,
+                        auth
+                    )
+                }
 
+                val book by expenseVm.book.collectAsStateWithLifecycle(initialValue = ExpenseBook())
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
@@ -976,6 +990,84 @@ fun OnlineGroupDetailScreen(id: String) {
                         }
                     }
 
+                    if (book.error != null) {
+                        item {
+                            Text(
+                                book.error.orEmpty(),
+                                color = c.expense
+                            )
+
+                            TextButton(
+                                onClick = expenseVm::retry
+                            ) {
+                                Text("Thử lại")
+                            }
+                        }
+
+                    } else if (book.uid != state.viewerUid) {
+                        item {
+                            Text(
+                                "Đang tải khoản chi…",
+                                color = c.textMuted
+                            )
+                        }
+
+                    } else {
+                        item {
+                            ExpenseForm(
+                                state,
+                                book,
+                                expenseVm
+                            )
+                        }
+
+                        item {
+                            SectionHeader(
+                                "Khoản chi (${book.rows.size})"
+                            )
+                        }
+
+                        items(
+                            book.rows,
+                            key = { "expense:${it.id}" }
+                        ) { row ->
+                            AppCard {
+                                Text(
+                                    row.title,
+                                    style = AppType.titleCard,
+                                    color = c.text
+                                )
+
+                                Text(
+                                    row.amount.vnd(),
+                                    color = c.primary
+                                )
+
+                                Text(
+                                    "Trả tiền: ${book.label(row.paidBy)}",
+                                    color = c.text
+                                )
+
+                                Text(
+                                    "Chia cho: " +
+                                            row.participants.joinToString {
+                                                book.label(it)
+                                            },
+                                    color = c.text
+                                )
+
+                                Text(
+                                    "Người ghi: ${book.label(row.author)}",
+                                    color = c.textMuted
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionHeader("Thành viên")
+                    }
+
                     items(
                         state.members,
                         key = { it }
@@ -1026,5 +1118,147 @@ fun OnlineGroupDetailScreen(id: String) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExpenseForm(
+    state: OnlineDetailState.Ready,
+    book: ExpenseBook,
+    vm: OnlineExpenseViewModel
+) {
+    val uid = state.viewerUid
+
+    val c = AppTheme.colors
+
+    var name by rememberSaveable(
+        state.group.id,
+        uid,
+        book.names[uid]
+    ) {
+        mutableStateOf(book.names[uid].orEmpty())
+    }
+
+    AppCard {
+        AppField(
+            "Tên của bạn trong nhóm",
+            name,
+            { name = it }
+        )
+
+        TextButton(
+            onClick = { vm.rename(uid, name) },
+            enabled = !vm.busy
+        ) { Text("Lưu tên") }
+
+        val row = vm.draft?.takeIf { it.author == uid }
+
+        if (row == null) {
+            AppButton(
+                "Thêm khoản chi",
+                {
+                    vm.edit(
+                        OnlineExpense(
+                            paidBy = uid,
+                            participants = state.group.memberUids,
+                            author = uid
+                        )
+                    )
+                },
+                enabled = !vm.busy
+            )
+        } else {
+            AppField(
+                "Nội dung",
+                row.title,
+                {
+                    vm.edit(row.copy(title = it))
+                }
+            )
+
+            AppField(
+                "Số tiền (đ)",
+                if (row.amount == 0L) {
+                    ""
+                } else {
+                    row.amount.toString()
+                },
+                {
+                    if (
+                        it.isEmpty() ||
+                        it.matches(Regex("[0-9]{1,12}"))
+                    ) {
+                        vm.edit(
+                            row.copy(
+                                amount = it.toLongOrNull() ?: 0L
+                            )
+                        )
+                    }
+                },
+                keyboardType = KeyboardType.Number
+            )
+
+            SectionHeader("Người trả")
+
+            FlowRow {
+                state.members.forEach { who ->
+                    AppChip(
+                        book.label(who),
+                        row.paidBy == who
+                    ) {
+                        vm.edit(
+                            row.copy(paidBy = who)
+                        )
+                    }
+                }
+            }
+
+            SectionHeader("Người cùng chia")
+
+            FlowRow {
+                state.members.forEach { who ->
+                    val selected = who in row.participants
+
+                    AppChip(
+                        book.label(who),
+                        selected
+                    ) {
+                        val ids = if (selected) {
+                            row.participants - who
+                        } else {
+                            row.participants + who
+                        }
+                        vm.edit(
+                            row.copy(participants = ids)
+                        )
+                    }
+                }
+            }
+
+            AppButton(
+                "Lưu khoản chi",
+                {
+                    vm.save(
+                        state.group,
+                        uid
+                    )
+                },
+                enabled = !vm.busy
+            )
+            TextButton(
+                onClick = { vm.edit(null) },
+                enabled = !vm.busy
+            ) {
+                Text("Hủy")
+            }
+        }
+
+        if (vm.message.isNotBlank()) {
+            Text(
+                vm.message,
+                color = c.text
+            )
+        }
+
     }
 }
