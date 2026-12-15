@@ -20,6 +20,80 @@ service cloud.firestore {
 
     match /sharedGroups/{groupId} {
 
+      function member() {
+        return signedIn() && request.auth.uid in
+                        get(/databases/$(database)/documents/sharedGroups/$(groupId)).data.memberUids;
+      }
+
+      match /names/{uid} {
+        allow read: if member();
+
+        allow create, update: if member()
+
+            && uid == request.auth.uid
+
+            && request.resource.data.keys().hasOnly(['name'])
+
+            && request.resource.data.name is string
+
+            && request.resource.data.name.trim().size() > 0
+
+            && request.resource.data.name.size() <= 40;
+      }
+
+      match /expenses/{expenseId} {
+
+        function validExpense(d) {
+
+          let ids = get(
+              /databases/$(database)/documents/sharedGroups/$(groupId)
+          ).data.memberUids;
+
+          return d.keys().hasOnly([
+                'title',
+                'amount',
+                'paidBy',
+                'participants',
+                'author',
+                'createdAt'
+          ])
+
+              && d.author == request.auth.uid
+
+              && d.createdAt == request.time
+
+              && d.title is string
+
+              && d.title.trim().size() > 0
+
+              && d.title.size() <= 100
+
+              && d.amount is int
+
+              && d.amount > 0
+
+              && d.amount <= 999999999999
+
+              && d.paidBy in ids
+
+              && d.participants is list
+
+              && d.participants.size() > 0
+
+              && d.participants.toSet().size()
+                  == d.participants.size()
+
+              && ids.hasAll(d.participants);
+        }
+
+        allow read: if member();
+
+        allow create: if member()
+            && validExpense(request.resource.data);
+
+        allow update, delete: if false;
+      }
+
       // Chỉ thành viên được đọc nhóm
       allow get, list: if signedIn()
           && request.auth.uid in resource.data.memberUids;
