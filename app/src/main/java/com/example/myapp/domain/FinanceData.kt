@@ -513,9 +513,136 @@ data class FinanceData(
 
     fun addGroup(group: Group) = copy(groups = groups + group)
 
-    private fun updateGroup(id: String, change: (Group) -> Group) = copy(groups = groups.map { if (it.id == id) change(it) else it })
+    private fun updateGroup(
+        id: String,
+        change: (Group) -> Group
+    ): FinanceData {
+        val currentGroup = requireNotNull(
+            groups.firstOrNull { it.id == id }
+        ) {
+            "Nhóm không tồn tại"
+        }
 
-    fun addGroupExpense(groupId: String, expense: GroupExpense) = updateGroup(groupId) { it.copy(expenses = it.expenses + expense) }
+        val error = currentGroup.dataError()
 
-    fun markPaid(groupId: String, transfer: Transfer) = updateGroup(groupId) { it.copy(paid = it.paid + transfer) }
+        require(error == null) {
+            error ?: "Dữ liệu nhóm không hợp lệ"
+        }
+
+        val updatedGroup = change(currentGroup)
+
+        val updatedError = updatedGroup.dataError()
+
+        require(updatedError == null) {
+            updatedError ?: "Dữ liệu cập nhật không hợp lệ"
+        }
+
+        return copy(
+            groups = groups.map { group ->
+
+                if (group.id == id) {
+                    updatedGroup
+                } else {
+                    group
+                }
+            }
+        )
+    }
+
+    fun addGroupExpense(
+        groupId: String,
+        expense: GroupExpense
+    ): FinanceData {
+        return updateGroup(groupId) { group ->
+            require(expense.title.isNotBlank()) {
+                "Vui lòng nhập nội dung khoản chi"
+            }
+
+            require(expense.amount > 0L) {
+                "Số tiền phải lớn hơn 0"
+            }
+
+            require(expense.amount <= 999_999_999_999L) {
+                "Số tiền tối đa 12 chữ số"
+            }
+
+            require(
+                group.members.any {
+                    it.id == expense.paidBy
+                }
+            ) {
+                "Người trả tiền không thuộc nhóm"
+            }
+
+            require(
+                group.expenses.none {
+                    it.id == expense.id
+                }
+            ) {
+                "Khoản chi đã tồn tại"
+            }
+
+            group.splitAmount(
+                amount = expense.amount,
+                participants = expense.participants
+            )
+
+            val newExpense = expense.copy(
+                title = expense.title.trim()
+            )
+
+            group.copy(
+                expenses = group.expenses + newExpense
+            )
+        }
+    }
+
+    fun markPaid(
+        groupId: String,
+        transfer: Transfer
+    ): FinanceData {
+        return updateGroup(groupId) { group ->
+            require(transfer.amount > 0L) {
+                "Số tiền thanh toán phải lớn hơn 0"
+            }
+
+            require(transfer.from != transfer.to) {
+                "Không thể thanh toán cho chính mình"
+            }
+
+            val balances = group.balances()
+
+            val senderBalance = requireNotNull(
+                balances[transfer.from]
+            ) {
+                "Người trả không tồn tại"
+            }
+
+            val receiverBalance = requireNotNull(
+                balances[transfer.to]
+            ) {
+                "Người nhận không tồn tại"
+            }
+
+            require(senderBalance < 0L) {
+                "Người trả không còn nợ"
+            }
+
+            require(receiverBalance > 0L) {
+                "Người nhận không còn khoản phải thu"
+            }
+
+            require(transfer.amount <= -senderBalance) {
+                "Số tiền vượt quá khoản nợ"
+            }
+
+            require(transfer.amount <= receiverBalance) {
+                "Số tiền vượt quá khoản phải thu"
+            }
+
+            group.copy(
+                paid = group.paid + transfer
+            )
+        }
+    }
 }

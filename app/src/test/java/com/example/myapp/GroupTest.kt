@@ -7,6 +7,7 @@ import com.example.myapp.data.Transfer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.myapp.domain.FinanceData
 
 class GroupTest {
     private val group = Group(
@@ -255,4 +256,196 @@ class GroupTest {
 
         assertEquals(0L, balances.values.sum())
     }
+
+    private fun createFinanceData(): FinanceData {
+
+        val updated = group.copy(
+            expenses = listOf(
+                createExpense(300_000)
+            )
+        )
+
+        return FinanceData(
+            groups = listOf(updated)
+        )
+    }
+
+    @Test
+    fun addGroupExpenseSuccessfully() {
+
+        val data = FinanceData(
+            groups = listOf(group)
+        )
+
+        val result = data.addGroupExpense(
+            "g1",
+            createExpense(300_000)
+        )
+
+        assertEquals(
+            1,
+            result.group("g1")!!.expenses.size
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectUnknownGroupExpense() {
+
+        val data = createFinanceData()
+
+        data.addGroupExpense(
+            "unknown",
+            createExpense(100_000)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectDuplicateExpenseId() {
+
+        val data = createFinanceData()
+
+        data.addGroupExpense(
+            "g1",
+            createExpense(100_000)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectInvalidPayer() {
+
+        val data = FinanceData(
+            groups = listOf(group)
+        )
+
+        data.addGroupExpense(
+            "g1",
+            createExpense(
+                100_000,
+                paidBy = "unknown"
+            )
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectBlankExpenseTitle() {
+
+        val data = FinanceData(
+            groups = listOf(group)
+        )
+
+        data.addGroupExpense(
+            "g1",
+            createExpense(100_000).copy(
+                title = "   "
+            )
+        )
+    }
+
+    @Test
+    fun markPaidSuccessfully() {
+
+        val data = createFinanceData()
+
+        val result = data.markPaid(
+            "g1",
+            Transfer("m2", "m1", 100_000)
+        )
+
+        val balances = result.group("g1")!!.balances()
+
+        assertEquals(0L, balances.getValue("m2"))
+        assertEquals(100_000L, balances.getValue("m1"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectDuplicatePayment() {
+
+        val data = createFinanceData()
+
+        val transfer = Transfer(
+            "m2",
+            "m1",
+            100_000
+        )
+
+        val paid = data.markPaid("g1", transfer)
+
+        paid.markPaid("g1", transfer)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectOverpayment() {
+
+        createFinanceData().markPaid(
+            "g1",
+            Transfer("m2", "m1", 150_000)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectSelfPayment() {
+
+        createFinanceData().markPaid(
+            "g1",
+            Transfer("m2", "m2", 50_000)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectReversePayment() {
+
+        createFinanceData().markPaid(
+            "g1",
+            Transfer("m1", "m2", 50_000)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectUnknownPaymentMember() {
+
+        createFinanceData().markPaid(
+            "g1",
+            Transfer("unknown", "m1", 50_000)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectZeroPayment() {
+
+        createFinanceData().markPaid(
+            "g1",
+            Transfer("m2", "m1", 0)
+        )
+    }
+
+    @Test
+    fun partialPaymentKeepsRemainingDebt() {
+
+        val result = createFinanceData().markPaid(
+            "g1",
+            Transfer("m2", "m1", 40_000)
+        )
+
+        val balances = result.group("g1")!!.balances()
+
+        assertEquals(-60_000L, balances.getValue("m2"))
+        assertEquals(160_000L, balances.getValue("m1"))
+        assertEquals(0L, balances.values.sum())
+    }
+
+    @Test
+    fun detectInvalidGroupData() {
+
+        val invalidGroup = group.copy(
+            expenses = listOf(
+                createExpense(
+                    100_000,
+                    selected = emptyList()
+                )
+            )
+        )
+
+        assertTrue(invalidGroup.dataError() != null)
+    }
+
 }

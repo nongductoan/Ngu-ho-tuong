@@ -84,11 +84,22 @@ fun GroupsScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { GroupsViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val validGroups = data.groups.filter {
+        it.dataError() == null
+    }
+
+    val invalidGroups = data.groups.filter {
+        it.dataError() != null
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopBar("Nhóm")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (data.groups.isNotEmpty()) {
-                val all = data.groups.map { it.balances()[Catalog.ME] ?: 0L }
+            if (validGroups.isNotEmpty()) {
+                val all = validGroups.map {
+                    it.balances()[Catalog.ME] ?: 0L
+                }
+
                 AppCard(fill = c.container) {
                     Text("Tổng hợp các nhóm", style = AppType.caption, color = c.textMuted)
                     Row {
@@ -99,6 +110,7 @@ fun GroupsScreen() {
                     }
                 }
             }
+
             if (data.groups.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Groups, null, tint = c.outlineStrong, modifier = Modifier.size(48.dp))
@@ -106,7 +118,18 @@ fun GroupsScreen() {
                     Text("Tạo nhóm để chia tiền chuyến đi, nhà trọ, bữa ăn...", style = AppType.body, color = c.textMuted)
                 }
             }
-            for (g in data.groups) {
+
+            for (invalidGroup in invalidGroups) {
+
+                Text(
+                    "${invalidGroup.name}: ${invalidGroup.dataError()}. " +
+                            "Nhóm này chưa được tính vào tổng công nợ.",
+                    style = AppType.body,
+                    color = c.expense
+                )
+            }
+
+            for (g in validGroups) {
                 val mine = g.balances()[Catalog.ME] ?: 0L
                 AppCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable { nav.push(Route.GroupDetail(g.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -130,11 +153,13 @@ fun GroupsScreen() {
                                 ) { Text(m.name.first().uppercase(), style = AppType.caption, color = fg) }
                             }
                         }
+
                         val (bg, fg, label) = when {
                             mine > 0 -> Triple(c.primaryDeep, c.onDeep, "Bạn được nhận ${mine.vnd()}")
                             mine < 0 -> Triple(c.errorContainer, c.onErrorContainer, "Bạn cần trả ${(-mine).vnd()}")
                             else -> Triple(c.containerHigh, c.textMuted, "Đã cân bằng")
                         }
+
                         Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 4.dp))
                     }
                 }
@@ -152,6 +177,24 @@ fun GroupDetailScreen(id: String) {
     val vm = appViewModel { GroupDetailViewModel(finance, id) }
     val data by vm.data.collectAsStateWithLifecycle()
     val g = data.group(id) ?: return
+    val groupError = g.dataError()
+    if (groupError != null) {
+        Column(
+            Modifier.fillMaxSize()
+        ) {
+            TopBar(
+                "Chi tiết nhóm",
+                onBack = { nav.pop() }
+            )
+
+            Text(
+                groupError,
+                color = c.expense,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+        return
+    }
     val balances = g.balances()
     val suggestions = g.suggestions()
     Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -188,10 +231,27 @@ fun GroupDetailScreen(id: String) {
                         Text("Gợi ý thanh toán", style = AppType.titleCard, color = c.text)
                     }
                     if (suggestions.isEmpty()) Text("Mọi người đã cân bằng, không cần chuyển thêm.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+                    vm.paymentError?.let { error ->
+                        Text(
+                            error,
+                            style = AppType.body,
+                            color = c.expense,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+
+                        SmallButton(
+                            "Đã hiểu",
+                            { vm.clearPaymentError() }
+                        )
+                    }
                     for (t in suggestions) {
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("${g.memberName(t.from)} trả ${g.memberName(t.to)} ${t.amount.vnd()}", style = AppType.body, color = c.text, modifier = Modifier.weight(1f))
-                            SmallButton("Đã trả", { vm.markPaid(t) }, icon = Icons.Rounded.Check)
+                            SmallButton(
+                                "Đã trả",
+                                { vm.markPaid(g, t) },
+                                icon = Icons.Rounded.Check
+                            )
                         }
                     }
                 }
@@ -233,6 +293,23 @@ fun AddGroupExpenseScreen(id: String) {
     val nav = LocalNav.current
     val vm = appViewModel { AddGroupExpenseViewModel(finance, id) }
     val g = vm.group ?: return
+    if (g.dataError() != null) {
+        Column(Modifier.fillMaxSize()) {
+
+            TopBar(
+                "Thêm khoản chi",
+                onBack = { nav.pop() }
+            )
+
+            Text(
+                "Dữ liệu nhóm không hợp lệ",
+                color = c.expense,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+
+        return
+    }
     val sel = vm.selected
     val amountVal = vm.amountValue
     Column(Modifier.fillMaxSize().background(c.surface)) {
@@ -296,6 +373,15 @@ fun AddGroupExpenseScreen(id: String) {
             }
         }
         Column(Modifier.padding(20.dp)) {
+            vm.saveError?.let { error ->
+
+                Text(
+                    error,
+                    style = AppType.body,
+                    color = c.expense,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             AppButton("Lưu khoản chi", { if (vm.save()) nav.pop() })
         }
     }

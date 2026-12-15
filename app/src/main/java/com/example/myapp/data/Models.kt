@@ -81,6 +81,79 @@ data class Group(
 
     fun memberName(id: String) = members.firstOrNull { it.id == id }?.name ?: "?"
 
+    // Kiểm tra tính hợp lệ của dữ liệu nhóm
+    fun dataError(): String? {
+        val memberIds = members.map { it.id }.toSet()
+
+        if (members.isEmpty()) {
+            return "Nhóm chưa có thành viên"
+        }
+
+        if (members.any { it.id.isBlank() || it.name.isBlank() }) {
+            return "Thông tin thành viên không hợp lệ"
+        }
+
+        if (memberIds.size != members.size) {
+            return "ID thành viên bị trùng"
+        }
+
+        val expenseIds = mutableSetOf<Long>()
+
+        for (expense in expenses) {
+
+            if (!expenseIds.add(expense.id)) {
+                return "ID khoản chi bị trùng"
+            }
+
+            if (expense.title.isBlank()) {
+                return "Nội dung khoản chi không hợp lệ"
+            }
+
+            if (expense.amount <= 0L) {
+                return "Số tiền khoản chi không hợp lệ"
+            }
+
+            if (expense.paidBy !in memberIds) {
+                return "Người trả tiền không thuộc nhóm"
+            }
+
+            if (expense.participants.isEmpty()) {
+                return "Khoản chi chưa có người tham gia"
+            }
+
+            if (
+                expense.participants.distinct().size !=
+                expense.participants.size
+            ) {
+                return "Thành viên tham gia bị trùng"
+            }
+
+            if (expense.participants.any { it !in memberIds }) {
+                return "Người tham gia không thuộc nhóm"
+            }
+        }
+
+        for (transfer in paid) {
+
+            if (transfer.amount <= 0L) {
+                return "Số tiền thanh toán không hợp lệ"
+            }
+
+            if (transfer.from == transfer.to) {
+                return "Không thể tự thanh toán cho chính mình"
+            }
+
+            if (
+                transfer.from !in memberIds ||
+                transfer.to !in memberIds
+            ) {
+                return "Thành viên thanh toán không thuộc nhóm"
+            }
+        }
+
+        return null
+    }
+
     // Chia đều tiền và phân bổ phần dư
     fun splitAmount(
         amount: Long,

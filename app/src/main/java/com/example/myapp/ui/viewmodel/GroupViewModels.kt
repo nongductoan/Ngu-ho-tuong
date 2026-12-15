@@ -15,34 +15,195 @@ class GroupsViewModel(finance: FinanceRepository) : ViewModel() {
     val data = finance.data
 }
 
-class GroupDetailViewModel(private val finance: FinanceRepository, private val groupId: String) : ViewModel() {
+class GroupDetailViewModel(
+    private val finance: FinanceRepository,
+    private val groupId: String
+) : ViewModel() {
     val data = finance.data
-    fun markPaid(transfer: Transfer) = finance.update { it.markPaid(groupId, transfer) }
+
+    var paymentError by mutableStateOf<String?>(null)
+        private set
+
+    fun clearPaymentError() {
+        paymentError = null
+    }
+
+    fun markPaid(
+        displayedGroup: Group,
+        transfer: Transfer
+    ): Boolean {
+
+        paymentError = null
+
+        return try {
+
+            finance.update { current ->
+
+                val group = requireNotNull(
+                    current.group(groupId)
+                ) {
+                    "Nhóm không tồn tại"
+                }
+
+                require(group == displayedGroup) {
+                    "Công nợ đã thay đổi, vui lòng kiểm tra lại"
+                }
+
+                require(group.dataError() == null) {
+                    "Dữ liệu nhóm không hợp lệ"
+                }
+
+                require(transfer in group.suggestions()) {
+                    "Khoản thanh toán không còn hợp lệ"
+                }
+
+                current.markPaid(
+                    groupId,
+                    transfer
+                )
+            }
+
+            true
+
+        } catch (e: IllegalArgumentException) {
+
+            paymentError = e.message
+                ?: "Không thể xác nhận thanh toán"
+
+            false
+        }
+    }
 }
 
-class AddGroupExpenseViewModel(private val finance: FinanceRepository, private val groupId: String) : ViewModel() {
+class AddGroupExpenseViewModel(
+    private val finance: FinanceRepository,
+    private val groupId: String
+) : ViewModel() {
     val group: Group? = finance.data.value.group(groupId)
+
     var title by mutableStateOf("")
+
     var amount by mutableStateOf("")
         private set
+
     var paidBy by mutableStateOf(Catalog.ME)
-    var selected by mutableStateOf(group?.members.orEmpty().map { it.id })
+
+    var selected by mutableStateOf(
+        group?.members.orEmpty().map { it.id }
+    )
         private set
+
+    var saveError by mutableStateOf<String?>(null)
+        private set
+
     private var tried by mutableStateOf(false)
 
-    val amountValue get() = amount.toLongOrNull() ?: 0L
-    val titleError get() = if (tried && title.isBlank()) "Vui lòng nhập nội dung" else null
-    val amountError get() = if (tried && amountValue <= 0) "Số tiền phải lớn hơn 0" else null
-    val selectionError get() = tried && selected.isEmpty()
+    private var saved = false
 
-    fun onAmount(value: String) { amount = digits(value) }
-    fun toggle(memberId: String) { selected = if (memberId in selected) selected - memberId else selected + memberId }
+    val amountValue: Long
+        get() = if (
+            amount.length <= 12 &&
+            amount.all { it in '0'..'9' }
+        ) {
+            amount.toLongOrNull() ?: 0L
+        } else {
+            0L
+        }
+
+    val titleError: String?
+        get() = if (tried && title.isBlank()) {
+            "Vui lòng nhập nội dung"
+        } else {
+            null
+        }
+
+    val amountError: String?
+        get() = when {
+
+            !tried -> null
+
+            amount.isBlank() ->
+                "Vui lòng nhập số tiền"
+
+            amount.any { it !in '0'..'9' } ->
+                "Số tiền chỉ được chứa chữ số"
+
+            amount.length > 12 ->
+                "Số tiền tối đa 12 chữ số"
+
+            amountValue <= 0L ->
+                "Số tiền phải lớn hơn 0"
+
+            else -> null
+        }
+
+    val selectionError: Boolean
+        get() = tried && selected.isEmpty()
+
+    fun onAmount(value: String) {
+        amount = value
+        saveError = null
+    }
+
+    fun toggle(memberId: String) {
+
+        if (group?.members?.none {
+                it.id == memberId
+            } != false
+        ) return
+
+        selected = if (memberId in selected) {
+            selected - memberId
+        } else {
+            selected + memberId
+        }
+
+        saveError = null
+    }
 
     fun save(): Boolean {
+
+        if (saved) return false
+
         tried = true
-        if (title.isBlank() || amountValue <= 0 || selected.isEmpty()) return false
-        finance.update { it.addGroupExpense(groupId, GroupExpense(System.nanoTime(), title.trim(), paidBy, amountValue, selected)) }
-        return true
+        saveError = null
+
+        if (
+            titleError != null ||
+            amountError != null ||
+            selectionError
+        ) {
+            return false
+        }
+
+        val expense = GroupExpense(
+            id = System.nanoTime(),
+            title = title.trim(),
+            paidBy = paidBy,
+            amount = amountValue,
+            participants = selected.toList()
+        )
+
+        return try {
+
+            finance.update { current ->
+                current.addGroupExpense(
+                    groupId,
+                    expense
+                )
+            }
+
+            saved = true
+
+            true
+
+        } catch (e: IllegalArgumentException) {
+
+            saveError = e.message
+                ?: "Không thể lưu khoản chi"
+
+            false
+        }
     }
 }
 

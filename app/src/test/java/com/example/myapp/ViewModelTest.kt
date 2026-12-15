@@ -26,6 +26,8 @@ import org.junit.Test
 import com.example.myapp.domain.ReportPeriod
 import com.example.myapp.ui.viewmodel.ReportViewModel
 import com.example.myapp.ui.viewmodel.PlanViewModel
+import com.example.myapp.ui.viewmodel.GroupDetailViewModel
+import com.example.myapp.ui.viewmodel.AddGroupExpenseViewModel
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
@@ -562,6 +564,59 @@ class ViewModelTest {
 
         assertEquals(
             beforeDelete,
+            repo.data.value
+        )
+    }
+
+    @Test
+    fun rejectRepeatedPaymentClick() {
+
+        val repo = FakeFinance()
+
+        val vm = GroupDetailViewModel(
+            repo,
+            "dalat"
+        )
+
+        val group = repo.data.value.group("dalat")!!
+
+        val transfer = group.suggestions().first()
+
+        assertTrue(vm.markPaid(group, transfer))
+
+        val afterFirstPayment = repo.data.value
+
+        assertFalse(vm.markPaid(group, transfer))
+
+        assertEquals(
+            afterFirstPayment,
+            repo.data.value
+        )
+
+        assertTrue(vm.paymentError != null)
+    }
+
+    @Test
+    fun rejectRepeatedExpenseSave() {
+
+        val repo = FakeFinance()
+
+        val vm = AddGroupExpenseViewModel(
+            repo,
+            "dalat"
+        )
+
+        vm.title = "Ăn tối"
+        vm.onAmount("300000")
+
+        assertTrue(vm.save())
+
+        val afterFirstSave = repo.data.value
+
+        assertFalse(vm.save())
+
+        assertEquals(
+            afterFirstSave,
             repo.data.value
         )
     }
