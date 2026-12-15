@@ -50,7 +50,8 @@ data class ExpenseBook(
     val uid: String = "",
     val names: Map<String, String> = emptyMap(),
     val rows: List<OnlineExpense> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
+    val payments: List<Payment> = emptyList()
 ) {
     fun label(id: String): String {
         if (id == uid) return "Bạn"
@@ -68,19 +69,46 @@ class OnlineExpenseRepository(
             .filter { !it.metadata.isFromCache && !it.metadata.hasPendingWrites() }
             .map { it.documents }
 
+    private fun readPayment(
+        doc: DocumentSnapshot
+    ) = Payment(
+        id = doc.id,
+        transfer = Transfer(
+            requireNotNull(
+                doc.getString("sender")
+            ),
+
+            requireNotNull(
+                doc.getString("receiver")
+            ),
+
+            requireNotNull(
+                doc.getLong("amount")
+            )
+        ),
+        status = requireNotNull(
+            doc.getString("status")
+        )
+    )
+
     fun observe(
         id: String,
         uid: String
     ): Flow<ExpenseBook> {
         val ref = groupRef(id)
         return combine(
-            ref.collection("names").confirmed(),
+            ref.collection("names")
+                .confirmed(),
 
             ref.collection("expenses")
                 .orderBy("createdAt", DESCENDING)
+                .confirmed(),
+
+            ref.collection("payments")
+                .orderBy("createdAt", DESCENDING)
                 .confirmed()
 
-        ) { profiles, docs ->
+        ) { profiles, docs, receipts ->
             val names = profiles.associate {
                 it.id to requireNotNull(
                     it.getString("name")
@@ -111,7 +139,8 @@ class OnlineExpenseRepository(
             ExpenseBook(
                 uid,
                 names,
-                rows
+                rows,
+                payments = receipts.map(::readPayment)
             )
         }
     }
@@ -151,6 +180,94 @@ class OnlineExpenseRepository(
                     "participants" to row.participants,
                     "author" to uid,
                     "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            Unit
+
+        }.await()
+    }
+
+    suspend fun report(
+        id: String,
+        uid: String,
+        book: ExpenseBook,
+        t: Transfer
+    ) {
+        require(uid == book.uid && uid == t.from) {
+            "Sai người gửi"
+        }
+
+        val mine = book.payments.filter { it.transfer.from == uid }
+
+        require(
+            mine.none { it.status == "pending" }
+        ) {
+            "Đang chờ xác nhận"
+        }
+
+        val seq = mine.size
+
+        val ref = groupRef(id)
+            .collection("payments")
+            .document("${uid}_$seq")
+
+        db.runTransaction { tx ->
+            require(!tx.get(ref).exists()) {
+                "Đã ghi nhận. Hãy kiểm tra lại."
+            }
+
+            tx.set(
+                ref,
+                mapOf(
+                    "sender" to uid,
+                    "receiver" to t.to,
+                    "amount" to t.amount,
+                    "seq" to seq,
+                    "status" to "pending",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            Unit
+
+        }.await()
+    }
+
+    suspend fun resolve(
+        id: String,
+        uid: String,
+        p: Payment,
+        status: String
+    ) {
+        require(
+            (uid == p.transfer.to && status in listOf("confirmed", "rejected"))
+                    ||
+                    (uid == p.transfer.from && status == "cancelled")
+
+        ) {
+            "Bạn không được thực hiện thao tác này"
+        }
+
+        val ref = groupRef(id)
+            .collection("payments")
+            .document(p.id)
+
+        db.runTransaction { tx ->
+            val doc = tx.get(ref)
+
+            require(
+                p.status == "pending" && doc.exists() && readPayment(doc) == p
+            ) {
+                "Yêu cầu đã thay đổi"
+            }
+
+            tx.update(
+                ref,
+
+                mapOf<String, Any>(
+                    "status" to status,
+                    "resolvedAt" to FieldValue.serverTimestamp()
                 )
             )
 
