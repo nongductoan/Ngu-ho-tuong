@@ -1,45 +1,185 @@
 rules_version = '2';
 
 service cloud.firestore {
-
   match /databases/{database}/documents {
+
+    // Kiểm tra người dùng đã đăng nhập
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Kiểm tra mã mời còn hạn 10 phút
+    function fresh(invite) {
+      return request.time
+          < invite.createdAt + duration.value(10, 'm');
+    }
+
+    // =========================
+    // QUẢN LÝ NHÓM
+    // =========================
 
     match /sharedGroups/{groupId} {
 
-      // Chỉ thành viên mới được đọc nhóm
-      allow get, list: if request.auth != null
-        && request.auth.uid in resource.data.memberUids;
+      // Chỉ thành viên được đọc nhóm
+      allow get, list: if signedIn()
+          && request.auth.uid in resource.data.memberUids;
 
       // Tạo nhóm mới
-      allow create: if request.auth != null
+      allow create: if signedIn()
 
-        && request.resource.data.keys().hasAll([
-          'name',
-          'ownerUid',
-          'memberUids',
-          'createdAt'
-        ])
+          && request.resource.data.keys().hasAll([
+                'name',
+                'ownerUid',
+                'memberUids',
+                'createdAt'
+          ])
 
-        && request.resource.data.keys().hasOnly([
-          'name',
-          'ownerUid',
-          'memberUids',
-          'createdAt'
-        ])
+          && request.resource.data.keys().hasOnly([
+                'name',
+                'ownerUid',
+                'memberUids',
+                'createdAt'
+          ])
 
-        && request.resource.data.name is string
-        && request.resource.data.name.trim().size() > 0
-        && request.resource.data.name.size() <= 100
+          && request.resource.data.name is string
+          && request.resource.data.name.trim().size() > 0
+          && request.resource.data.name.size() <= 100
 
-        && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid
+              == request.auth.uid
 
-        && request.resource.data.memberUids is list
-        && request.resource.data.memberUids == [request.auth.uid]
+          && request.resource.data.memberUids
+              == [request.auth.uid]
 
-        && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt
+              == request.time;
 
-      // Chưa cho phép chỉnh sửa hoặc xóa
-      allow update, delete: if false;
+      // Kiểm tra yêu cầu thêm thành viên
+      function approves(code) {
+
+        let path = /databases/$(database)/documents/groupInvites/$(code);
+
+        let invite = get(path).data;
+
+        return invite.groupId == groupId
+
+            && invite.ownerUid == request.auth.uid
+
+            && fresh(invite)
+
+            && invite.requesterUid is string
+
+            && !(invite.requesterUid
+            in resource.data.memberUids)
+
+                && request.resource.data.memberUids
+                    == resource.data.memberUids.concat(
+                        [invite.requesterUid]
+                    )
+
+                && !existsAfter(path);
+      }
+
+      // Chỉ chủ nhóm được duyệt thành viên
+      allow update: if signedIn()
+
+          && request.auth.uid == resource.data.ownerUid
+
+          && request.resource.data
+          .diff(resource.data)
+          .affectedKeys()
+          .hasOnly([
+                'memberUids',
+                'lastInviteCode'
+          ])
+
+          && request.resource.data.lastInviteCode is string
+
+          && request.resource.data.lastInviteCode
+          .matches('^[A-Z0-9]{6}$')
+
+          && approves(
+                          request.resource.data.lastInviteCode
+          );
+
+      // Chưa cho phép xóa nhóm
+      allow delete: if false;
+    }
+
+    // =========================
+    // QUẢN LÝ MÃ MỜI
+    // =========================
+
+    match /groupInvites/{code} {
+
+      // Lấy dữ liệu nhóm
+      function groupData(id) {
+        return get(
+            /databases/$(database)/documents/sharedGroups/$(id)
+        ).data;
+      }
+
+      // Chỉ chủ nhóm được xem và xóa mã
+      allow get, list, delete: if signedIn()
+
+          && resource.data.ownerUid
+              == request.auth.uid;
+
+      // Tạo mã mời
+      allow create: if signedIn()
+
+          && code.matches('^[A-Z0-9]{6}$')
+
+          && request.resource.data.keys().hasOnly([
+                'groupId',
+                'ownerUid',
+                'createdAt'
+          ])
+
+          && request.resource.data.groupId is string
+
+          && request.resource.data.groupId
+          .matches('^[^/]+$')
+
+          && request.resource.data.ownerUid
+              == request.auth.uid
+
+          && request.resource.data.createdAt
+              == request.time
+
+          && groupData(
+                          request.resource.data.groupId
+          ).ownerUid == request.auth.uid;
+
+      // Gửi yêu cầu tham gia nhóm
+      allow update: if signedIn()
+
+          && fresh(resource.data)
+
+          && !('requesterUid' in resource.data)
+
+              && request.resource.data
+              .diff(resource.data)
+              .affectedKeys()
+              .hasOnly([
+                    'requesterUid',
+                    'requesterName'
+              ])
+
+              && request.resource.data.requesterUid
+                  == request.auth.uid
+
+              && request.resource.data.requesterName is string
+
+              && request.resource.data.requesterName
+              .trim().size() > 0
+
+              && request.resource.data.requesterName
+              .size() <= 100
+
+              && !(request.auth.uid in groupData(
+                          resource.data.groupId
+              ).memberUids);
     }
   }
 }
