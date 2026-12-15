@@ -41,6 +41,83 @@ service cloud.firestore {
             && request.resource.data.name.size() <= 40;
       }
 
+      match /payments/{pid} {
+        function next(d) {
+          let prev = d.sender + '_' + string(d.seq - 1);
+          return d.seq == 0 || get(
+              /databases/$(database)/documents/sharedGroups/$(groupId)/payments/$(prev)
+          ).data.status in [
+                'confirmed',
+                'rejected',
+                'cancelled'
+          ];
+        }
+
+        function valid(d) {
+          let ids = get(
+              /databases/$(database)/documents/sharedGroups/$(groupId)
+          ).data.memberUids;
+
+          return d.keys().hasOnly([
+                'sender',
+                'receiver',
+                'amount',
+                'seq',
+                'status',
+                'createdAt'
+          ])
+              && d.sender == request.auth.uid
+
+              && d.receiver in ids
+
+              && d.receiver != d.sender
+
+              && d.amount is int
+
+              && d.amount > 0
+
+              && d.amount <= 999999999999
+
+              && d.status == 'pending'
+
+              && d.createdAt == request.time
+
+              && d.seq is int
+
+              && d.seq >= 0
+
+              && pid == d.sender + '_' + string(d.seq)
+
+              && next(d);
+        }
+
+        function canResolve(old, d) {
+          return old.status == 'pending'
+              && d.diff(old).affectedKeys().hasOnly([
+                    'status',
+                    'resolvedAt'
+              ])
+
+              && d.resolvedAt == request.time
+
+              && ((request.auth.uid == old.receiver && d.status in ['confirmed', 'rejected'])
+                  || (request.auth.uid == old.sender && d.status == 'cancelled'));
+        }
+
+        allow read: if member();
+
+        allow create: if member()
+            && valid(request.resource.data);
+
+        allow update: if member()
+            && canResolve(
+                    resource.data,
+                        request.resource.data
+            );
+
+        allow delete: if false;
+      }
+
       match /expenses/{expenseId} {
 
         function validExpense(d) {
