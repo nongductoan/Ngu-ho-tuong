@@ -13,7 +13,6 @@ import com.example.myapp.data.Wallet
 /** Danh mục và hằng số dùng chung. */
 object Catalog {
     const val ME = "m1"
-    const val PREV_MONTH_EXPENSE = 7_420_000L
 
     val categories = listOf(
         Category("food", "Ăn uống", TxType.EXPENSE),

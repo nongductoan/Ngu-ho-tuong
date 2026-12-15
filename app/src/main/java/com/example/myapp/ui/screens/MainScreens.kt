@@ -37,11 +37,9 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Notifications
@@ -108,6 +106,8 @@ import com.example.myapp.ui.theme.AppType
 import com.example.myapp.domain.FinanceDate
 import com.example.myapp.ui.rememberToday
 import androidx.compose.runtime.remember
+import com.example.myapp.domain.ReportPeriod
+import kotlin.math.abs
 
 private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -363,6 +363,29 @@ fun ReportScreen() {
     val income = reportData.totalIncome
     val total = reportData.totalExpense
     val remaining = reportData.netIncome
+    val monthlyExpenses = remember(
+        data,
+        today,
+        vm.period,
+        vm.offset
+    ) {
+        vm.getMonthlyExpenses(data, today)
+    }
+
+    val comparison = remember(
+        data,
+        today,
+        vm.period,
+        vm.offset
+    ) {
+        vm.getExpenseComparison(data, today)
+    }
+
+    val previousPeriodLabel = when (vm.period) {
+        ReportPeriod.WEEK -> "tuần trước"
+        ReportPeriod.MONTH -> "tháng trước"
+        ReportPeriod.YEAR -> "năm trước"
+    }
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
     Column(Modifier.fillMaxSize()) {
         TopBar("Báo cáo")
@@ -527,6 +550,164 @@ fun ReportScreen() {
                             Text("${(v * 100 / total)}%", style = AppType.bodyBold, color = c.text, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
                         }
                     }
+                }
+            }
+            AppCard {
+                Text(
+                    "Chi tiêu 6 tháng gần nhất",
+                    style = AppType.titleCard,
+                    color = c.text
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                val maxExpense = monthlyExpenses
+                    .maxOfOrNull { it.amount }
+                    ?: 0L
+
+                if (maxExpense == 0L) {
+
+                    Text(
+                        text = "Chưa có dữ liệu chi tiêu",
+                        style = AppType.body,
+                        color = c.textMuted
+                    )
+
+                } else {
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+
+                        monthlyExpenses.forEach { item ->
+
+                            val ratio = item.amount.toFloat() /
+                                    maxExpense.toFloat()
+
+                            Column {
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement =
+                                        Arrangement.SpaceBetween
+                                ) {
+
+                                    Text(
+                                        text = "T${item.month}/${item.year}",
+                                        style = AppType.label,
+                                        color = c.textMuted
+                                    )
+
+                                    Text(
+                                        text = item.amount.vnd(),
+                                        style = AppType.bodyBold,
+                                        color = c.text
+                                    )
+                                }
+
+                                Spacer(Modifier.height(6.dp))
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(c.primaryTint)
+                                ) {
+
+                                    if (item.amount > 0L) {
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(
+                                                    ratio.coerceIn(0f, 1f)
+                                                )
+                                                .height(8.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(c.primary)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            AppCard(fill = c.container) {
+                Text(
+                    text = "So sánh chi tiêu",
+                    style = AppType.titleCard,
+                    color = c.text
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = "Kỳ đang xem: ${comparison.current.vnd()}",
+                    style = AppType.body,
+                    color = c.text
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = "Kỳ trước: ${comparison.previous.vnd()}",
+                    style = AppType.body,
+                    color = c.textMuted
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                val percent = comparison.percentage
+
+                val message = when {
+
+                    comparison.isUnchanged ->
+                        "Chi tiêu không thay đổi so với $previousPeriodLabel."
+
+                    percent == null ->
+                        "Kỳ trước chưa phát sinh chi tiêu."
+
+                    comparison.isIncreased ->
+                        "Chi tiêu tăng %.1f%% so với $previousPeriodLabel."
+                            .format(abs(percent))
+
+                    else ->
+                        "Chi tiêu giảm %.1f%% so với $previousPeriodLabel."
+                            .format(abs(percent))
+                }
+
+                val messageColor = when {
+
+                    comparison.isUnchanged ->
+                        c.textMuted
+
+                    percent == null ->
+                        c.textMuted
+
+                    comparison.isIncreased ->
+                        c.expense
+
+                    else ->
+                        c.primary
+                }
+
+                Text(
+                    text = message,
+                    style = AppType.bodyBold,
+                    color = messageColor
+                )
+
+                if (vm.offset == 0) {
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Text(
+                        text = "Kỳ hiện tại chưa kết thúc. Số liệu được so sánh với toàn bộ kỳ trước.",
+                        style = AppType.caption,
+                        color = c.textMuted
+                    )
                 }
             }
         }

@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import com.example.myapp.domain.DateRange
 import com.example.myapp.domain.ReportDateUtils
 import com.example.myapp.domain.ReportPeriod
+import com.example.myapp.domain.ExpenseAnalytics
+import com.example.myapp.domain.ExpenseComparison
+import com.example.myapp.domain.MonthlyExpense
 
 class OverviewViewModel(
     finance: FinanceRepository,
@@ -105,6 +108,40 @@ class ReportViewModel(
     ): FinanceData {
         return source.forRange(range)
     }
+
+    // Lấy dữ liệu biểu đồ 6 tháng
+    fun getMonthlyExpenses(
+        source: FinanceData,
+        today: Int
+    ): List<MonthlyExpense> {
+
+        val range = getRange(today)
+
+        val endDate = minOf(
+            range.endDate,
+            today
+        )
+
+        return ExpenseAnalytics.lastSixMonths(
+            data = source,
+            endDate = endDate
+        )
+    }
+
+    // So sánh với kỳ trước
+    fun getExpenseComparison(
+        source: FinanceData,
+        today: Int
+    ): ExpenseComparison {
+
+        return ExpenseAnalytics.compareExpenses(
+            data = source,
+            period = period,
+            date = today,
+            offset = offset
+        )
+    }
+
 }
 
 class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel() {
