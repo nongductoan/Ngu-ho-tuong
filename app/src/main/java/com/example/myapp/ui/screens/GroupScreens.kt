@@ -72,6 +72,10 @@ import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.InviteInbox
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import com.example.myapp.ui.viewmodel.OnlineGroupDetailViewModel
+import com.example.myapp.ui.viewmodel.OnlineDetailState
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
 
@@ -207,6 +211,17 @@ fun GroupsScreen() {
                                 style = AppType.body,
                                 color = c.textMuted
                             )
+
+                            TextButton(
+                                onClick = {
+
+                                    nav.push(
+                                        Route.OnlineGroupDetail(group.id)
+                                    )
+                                }
+                            ) {
+                                Text("Xem thành viên")
+                            }
 
                             if (group.isOwner(inbox.uid)) {
                                 InviteActions(
@@ -808,6 +823,207 @@ private fun InviteActions(
                     },
                     color = c.expense
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun OnlineGroupDetailScreen(id: String) {
+    val nav = LocalNav.current
+
+    val c = AppTheme.colors
+
+    val vm = appViewModel {
+        OnlineGroupDetailViewModel(
+            id,
+            sharedGroups,
+            auth
+        )
+    }
+
+    val detail by vm.detail
+        .collectAsStateWithLifecycle(
+            initialValue = OnlineDetailState.Loading
+        )
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(
+            "Chi tiết nhóm",
+            onBack = { nav.pop() }
+        )
+
+        when (val state = detail) {
+            OnlineDetailState.Loading -> {
+                Text(
+                    "Đang tải nhóm…",
+                    Modifier.padding(16.dp),
+                    color = c.textMuted
+                )
+            }
+
+            OnlineDetailState.SignedOut -> {
+                Text(
+                    "Vui lòng đăng nhập lại.",
+                    Modifier.padding(16.dp),
+                    color = c.text
+                )
+            }
+
+            OnlineDetailState.Unavailable -> {
+                Text(
+                    "Nhóm không còn tồn tại hoặc bạn không còn là thành viên.",
+                    Modifier.padding(16.dp),
+                    color = c.text
+                )
+            }
+
+            OnlineDetailState.Waiting,
+            is OnlineDetailState.Error -> {
+                val hint =
+                    if (state is OnlineDetailState.Error) {
+                        state.message
+
+                    } else {
+                        "Đang chờ kết nối máy chủ…"
+                    }
+
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        hint,
+                        color = c.textMuted
+                    )
+
+                    TextButton(
+                        onClick = vm::retry
+                    ) {
+
+                        Text("Thử lại")
+                    }
+                }
+            }
+
+            is OnlineDetailState.Ready -> {
+                val group = state.group
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 16.dp),
+
+                    verticalArrangement =
+                        Arrangement.spacedBy(10.dp)
+
+                ) {
+                    item {
+                        Text(
+                            group.name,
+                            style = AppType.headline,
+                            color = c.text
+                        )
+
+                        Text(
+                            "${group.memberCount} thành viên",
+                            style = AppType.body,
+                            color = c.textMuted
+                        )
+                    }
+
+                    if (group.isOwner(state.viewerUid)) {
+                        item {
+                            val inviteVm = appViewModel {
+
+                                JoinGroupViewModel(groupInvites)
+                            }
+
+                            val inbox by inviteVm.inbox
+                                .collectAsStateWithLifecycle(
+                                    initialValue = InviteInbox()
+                                )
+
+                            AppCard {
+                                Text(
+                                    "Mời thành viên",
+                                    style = AppType.titleCard,
+                                    color = c.text
+                                )
+
+                                inbox.error?.let {
+
+                                    Text(
+                                        it,
+                                        color = c.expense
+                                    )
+                                }
+
+                                inviteVm.message?.let {
+
+                                    Text(
+                                        it,
+                                        color = c.text
+                                    )
+                                }
+
+                                if (inbox.uid == state.viewerUid) {
+
+                                    InviteActions(
+                                        group.id,
+                                        inbox.invites,
+                                        inviteVm
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    items(
+                        state.members,
+                        key = { it }
+                    ) { uid ->
+
+                        val owner = group.isOwner(uid)
+
+                        val me = uid == state.viewerUid
+
+                        val role = if (owner) {
+                            "Chủ nhóm"
+                        } else {
+                            "Thành viên"
+                        }
+
+                        AppCard {
+                            Text(
+                                if (me) {
+                                    "$role · Bạn"
+                                } else {
+                                    role
+                                },
+
+                                style = AppType.titleCard,
+
+                                color = if (me) {
+                                    c.primary
+                                } else {
+                                    c.text
+                                }
+                            )
+
+                            SelectionContainer {
+                                Text(
+                                    "UID: $uid",
+                                    style = AppType.body,
+                                    color = c.textMuted
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(
+                            Modifier.height(16.dp)
+                        )
+                    }
+                }
             }
         }
     }

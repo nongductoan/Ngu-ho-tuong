@@ -17,7 +17,19 @@ import kotlinx.coroutines.launch
 import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.GroupInviteRepository
 import com.example.myapp.data.InviteCode
+import com.example.myapp.data.SharedGroup
+import com.example.myapp.data.SharedGroupsState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 class GroupsViewModel(
     finance: FinanceRepository,
@@ -497,6 +509,118 @@ class JoinGroupViewModel(
             "Đã thêm thành viên."
         } else {
             "Đã hủy mã."
+        }
+    }
+
+}
+
+sealed interface OnlineDetailState {
+    data object Loading : OnlineDetailState
+
+    data object Waiting : OnlineDetailState
+
+    data object SignedOut : OnlineDetailState
+
+    data object Unavailable : OnlineDetailState
+
+    data class Error(
+        val message: String
+    ) : OnlineDetailState
+
+    data class Ready(
+        val group: SharedGroup,
+        val viewerUid: String
+    ) : OnlineDetailState {
+        val members: List<String> =
+            group.memberUids.sortedBy { uid ->
+                when (uid) {
+                    group.ownerUid -> 0
+
+                    viewerUid -> 1
+
+                    else -> 2
+                }
+            }
+    }
+}
+
+class OnlineGroupDetailViewModel(
+    private val id: String,
+    private val groups: SharedGroupRepository,
+    auth: AuthRepository
+) : ViewModel() {
+    private val refresh = MutableStateFlow(0)
+    private fun select(
+        state: SharedGroupsState,
+        uid: String
+    ): OnlineDetailState =
+        when (state) {
+            SharedGroupsState.Loading ->
+                OnlineDetailState.Loading
+
+            SharedGroupsState.WaitingForServer ->
+                OnlineDetailState.Waiting
+
+            SharedGroupsState.SignedOut ->
+                OnlineDetailState.SignedOut
+
+            is SharedGroupsState.Error ->
+                OnlineDetailState.Error(
+                    state.message
+                )
+            is SharedGroupsState.Success -> {
+                val group = state.groups.firstOrNull {
+
+                    it.id == id && it.isMember(uid)
+                }
+
+                if (group == null) {
+                    OnlineDetailState.Unavailable
+
+                } else {
+                    OnlineDetailState.Ready(
+                        group,
+                        uid
+                    )
+                }
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val detail: Flow<OnlineDetailState> =
+        auth.session.flatMapLatest { session ->
+            val uid = session?.uid
+            if (uid.isNullOrBlank()) {
+                flowOf(
+                    OnlineDetailState.SignedOut
+                )
+
+            } else {
+                refresh.flatMapLatest {
+                    groups.observeMyGroups()
+                        .map { state ->
+
+                            select(state, uid)
+                        }
+                        .onStart {
+                            emit(
+                                OnlineDetailState.Loading
+                            )
+                        }
+                        .catch {
+                            emit(
+                                OnlineDetailState.Error(
+                                    "Không tải được nhóm. Hãy thử lại."
+                                )
+                            )
+                        }
+                }
+            }
+        }
+
+    fun retry() {
+        refresh.update {
+            it + 1
         }
     }
 

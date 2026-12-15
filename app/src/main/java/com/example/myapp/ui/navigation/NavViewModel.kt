@@ -26,6 +26,8 @@ sealed interface Route {
     data object Lock : Route
     data object JoinGroup : Route
     data object AddGroup : Route
+
+    data class OnlineGroupDetail(val id: String) : Route
     data class GroupDetail(val id: String) : Route
     data class AddGroupExpense(val id: String) : Route
 }
