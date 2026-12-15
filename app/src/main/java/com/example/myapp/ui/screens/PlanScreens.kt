@@ -137,7 +137,7 @@ fun PlanScreen() {
                             IconBadge(Icons.Rounded.Savings, Tone.Primary)
                             Column(Modifier.weight(1f)) {
                                 Text("Đã tiết kiệm", style = AppType.caption, color = c.textMuted)
-                                Text(data.goals.sumOf { it.saved }.vnd(), style = AppType.titleScreen, color = c.text)
+                                Text(data.totalSaved.vnd(), style = AppType.titleScreen, color = c.text)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("Mục tiêu", style = AppType.caption, color = c.textMuted)
@@ -145,8 +145,15 @@ fun PlanScreen() {
                             }
                         }
                     }
+                    if (data.goals.isEmpty()) {
+                        Text(
+                            "Bạn chưa có mục tiêu tiết kiệm. Bấm + để tạo mục tiêu mới.",
+                            style = AppType.body,
+                            color = c.textMuted
+                        )
+                    }
                     data.goals.forEachIndexed { i, g ->
-                        val p = (g.saved.toFloat() / g.target).coerceIn(0f, 1f)
+                        val p = g.progress
                         AppCard {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
@@ -163,10 +170,39 @@ fun PlanScreen() {
                                     Text(g.name, style = AppType.titleCard, color = c.text)
                                     Text("${g.saved.vnd()} / ${g.target.vnd()}", style = AppType.body, color = c.textMuted)
                                 }
-                                Text("${(g.saved * 100 / g.target)}%", style = AppType.titleScreen, color = c.primary)
+                                Text(
+                                    "${g.percentage}%",
+                                    style = AppType.titleScreen,
+                                    color = c.primary
+                                )
                             }
                             Spacer(Modifier.height(12.dp))
-                            SmallButton("Nạp tiền", { vm.openDeposit(i) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add, fill = true)
+                            if (g.isCompleted) {
+
+                                Text(
+                                    "Đã hoàn thành mục tiêu",
+                                    style = AppType.bodyBold,
+                                    color = c.primary
+                                )
+
+                            } else {
+
+                                Text(
+                                    "Còn thiếu: ${g.remaining.vnd()}",
+                                    style = AppType.body,
+                                    color = c.textMuted
+                                )
+
+                                Spacer(Modifier.height(8.dp))
+
+                                SmallButton(
+                                    "Nạp tiền",
+                                    { vm.openDeposit(i) },
+                                    Modifier.fillMaxWidth(),
+                                    icon = Icons.Rounded.Add,
+                                    fill = true
+                                )
+                            }
                         }
                     }
                     AppCard(fill = c.container) {
@@ -185,6 +221,15 @@ fun PlanScreen() {
                     .align(Alignment.BottomEnd)
                     .padding(16.dp),
                 label = "Thêm ngân sách"
+            )
+        }
+        if (seg == 1) {
+            AppFab(
+                onClick = vm::openAddGoal,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+                label = "Tạo mục tiêu"
             )
         }
     }
@@ -302,25 +347,68 @@ fun PlanScreen() {
         )
     }
 
+    if (vm.goalDialogOpen) {
+        AlertDialog(
+            onDismissRequest = vm::closeGoalDialog,
+            title = {
+                Text("Tạo mục tiêu tiết kiệm")
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(
+                        rememberScrollState()
+                    ),
+                    verticalArrangement =
+                        Arrangement.spacedBy(12.dp)
+                ) {
+                    AppField(
+                        label = "Tên mục tiêu",
+                        value = vm.goalName,
+                        onChange = vm::onGoalName,
+                        placeholder = "Mua laptop",
+                        error = vm.goalNameError
+                    )
+
+                    AppField(
+                        label = "Số tiền mục tiêu (đ)",
+                        value = vm.goalTarget,
+                        onChange = vm::onGoalTarget,
+                        keyboardType = KeyboardType.Number,
+                        placeholder = "20000000",
+                        error = vm.goalTargetError
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { vm.saveGoal() }
+                ) {
+                    Text("Tạo")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::closeGoalDialog
+                ) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
+
     vm.depositIndex?.let { i ->
         val goal = data.goals.getOrNull(i)
 
         if (goal != null) {
-
             val selectedWallet = data.wallets.firstOrNull {
                 it.id == vm.depositWalletId
             }
-
             AlertDialog(
-
                 onDismissRequest = vm::closeDeposit,
-
                 title = {
                     Text("Nạp tiền: ${goal.name}")
                 },
-
                 text = {
-
                     Column(
                         modifier = Modifier.verticalScroll(
                             rememberScrollState()
@@ -328,16 +416,10 @@ fun PlanScreen() {
                         verticalArrangement =
                             Arrangement.spacedBy(12.dp)
                     ) {
-
                         Text(
-                            "Còn thiếu: ${
-                                (goal.target - goal.saved)
-                                    .coerceAtLeast(0L)
-                                    .vnd()
-                            }",
+                            "Còn thiếu: ${goal.remaining.vnd()}",
                             style = AppType.bodyBold
                         )
-
                         Text(
                             "Chọn ví nguồn",
                             style = AppType.body
@@ -347,9 +429,7 @@ fun PlanScreen() {
                             horizontalArrangement =
                                 Arrangement.spacedBy(8.dp)
                         ) {
-
                             data.wallets.forEach { wallet ->
-
                                 AppChip(
                                     wallet.name,
                                     vm.depositWalletId == wallet.id
@@ -360,7 +440,6 @@ fun PlanScreen() {
                         }
 
                         selectedWallet?.let { wallet ->
-
                             Text(
                                 "Số dư: ${wallet.balance.vnd()}",
                                 style = AppType.body,
@@ -378,9 +457,7 @@ fun PlanScreen() {
                         )
                     }
                 },
-
                 confirmButton = {
-
                     TextButton(
                         onClick = { vm.saveDeposit() },
                         enabled = selectedWallet != null
@@ -388,7 +465,6 @@ fun PlanScreen() {
                         Text("Nạp")
                     }
                 },
-
                 dismissButton = {
                     TextButton(
                         onClick = vm::closeDeposit

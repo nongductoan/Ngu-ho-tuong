@@ -367,4 +367,116 @@ class ViewModelTest {
             repo.data.value.wallets
         )
     }
+
+    @Test
+    fun createGoalThroughViewModel() {
+        val repo = FakeFinance()
+
+        repo.data.value =
+            com.example.myapp.data.createInitialData()
+
+        val vm = PlanViewModel(repo)
+
+        vm.openAddGoal()
+
+        vm.onGoalName("Mua laptop")
+        vm.onGoalTarget("20000000")
+
+        assertTrue(vm.saveGoal())
+
+        val goal = repo.data.value.goals.single()
+
+        assertEquals("Mua laptop", goal.name)
+        assertEquals(20_000_000L, goal.target)
+        assertEquals(0L, goal.saved)
+
+        assertFalse(vm.goalDialogOpen)
+    }
+
+    @Test
+    fun rejectInvalidGoalForm() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        vm.openAddGoal()
+
+        vm.onGoalName("   ")
+        vm.onGoalTarget("0")
+
+        assertFalse(vm.saveGoal())
+
+        assertTrue(vm.goalNameError != null)
+        assertTrue(vm.goalTargetError != null)
+        assertTrue(vm.goalDialogOpen)
+
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun cancelCreateGoalKeepsData() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        vm.openAddGoal()
+
+        vm.onGoalName("Mua xe")
+        vm.onGoalTarget("30000000")
+
+        vm.closeGoalDialog()
+
+        assertFalse(vm.goalDialogOpen)
+        assertEquals("", vm.goalName)
+        assertEquals("", vm.goalTarget)
+
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun createAndDepositThroughViewModel() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        val assetsBefore = repo.data.value.totalAssets
+
+        vm.openAddGoal()
+        vm.onGoalName("Mua tai nghe")
+        vm.onGoalTarget("500000")
+
+        assertTrue(vm.saveGoal())
+
+        val index = repo.data.value.goals.lastIndex
+
+        vm.openDeposit(index)
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("500000")
+
+        assertTrue(vm.saveDeposit())
+
+        val goal = repo.data.value.goals[index]
+
+        assertTrue(goal.isCompleted)
+        assertEquals(500_000L, goal.saved)
+        assertEquals(assetsBefore, repo.data.value.totalAssets)
+    }
+
+    @Test
+    fun depositFailureKeepsDialogOpen() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        vm.openDeposit(0)
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("999999999")
+
+        assertFalse(vm.saveDeposit())
+
+        assertEquals(
+            "Số dư ví không đủ",
+            vm.depositError
+        )
+
+        assertTrue(vm.depositIndex != null)
+        assertEquals(SampleData, repo.data.value)
+    }
+
 }

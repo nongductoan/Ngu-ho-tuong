@@ -342,6 +342,35 @@ data class FinanceData(
         )
     }
 
+    fun addGoal(
+        name: String,
+        target: Long
+    ): FinanceData {
+        val trimmedName = name.trim()
+
+        require(trimmedName.isNotEmpty()) {
+            "Tên mục tiêu không được để trống"
+        }
+
+        require(target > 0L) {
+            "Số tiền mục tiêu phải lớn hơn 0"
+        }
+
+        require(target <= 999_999_999_999L) {
+            "Số tiền mục tiêu tối đa 12 chữ số"
+        }
+
+        val newGoal = Goal(
+            name = trimmedName,
+            target = target,
+            saved = 0L
+        )
+
+        return copy(
+            goals = goals + newGoal
+        )
+    }
+
     fun deposit(
         goalIndex: Int,
         walletId: String,
@@ -367,13 +396,11 @@ data class FinanceData(
             "Số dư ví không đủ"
         }
 
-        require(goal.saved < goal.target) {
+        require(!goal.isCompleted) {
             "Mục tiêu đã hoàn thành"
         }
 
-        val remaining = goal.target - goal.saved
-
-        require(amount <= remaining) {
+        require(amount <= goal.remaining) {
             "Số tiền vượt quá số tiền còn thiếu"
         }
 

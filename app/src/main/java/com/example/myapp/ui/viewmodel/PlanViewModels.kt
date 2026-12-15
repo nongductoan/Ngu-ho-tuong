@@ -181,6 +181,116 @@ class PlanViewModel(
 
     // ================= MỤC TIÊU TIẾT KIỆM =================
 
+    // ================= TẠO MỤC TIÊU =================
+
+    var goalDialogOpen by mutableStateOf(false)
+        private set
+
+    var goalName by mutableStateOf("")
+        private set
+
+    var goalTarget by mutableStateOf("")
+        private set
+
+    var goalNameError by mutableStateOf<String?>(null)
+        private set
+
+    var goalTargetError by mutableStateOf<String?>(null)
+        private set
+
+    // Mở form tạo mục tiêu
+    fun openAddGoal() {
+        goalName = ""
+        goalTarget = ""
+        goalNameError = null
+        goalTargetError = null
+        goalDialogOpen = true
+    }
+
+    // Đóng form
+    fun closeGoalDialog() {
+        goalDialogOpen = false
+        goalName = ""
+        goalTarget = ""
+        goalNameError = null
+        goalTargetError = null
+    }
+
+    // Nhập tên mục tiêu
+    fun onGoalName(value: String) {
+        goalName = value
+        goalNameError = null
+    }
+
+    // Nhập số tiền mục tiêu
+    fun onGoalTarget(value: String) {
+        goalTarget = value
+        goalTargetError = null
+    }
+
+    // Lưu mục tiêu
+    fun saveGoal(): Boolean {
+
+        if (!goalDialogOpen) return false
+
+        goalNameError = null
+        goalTargetError = null
+
+        if (goalName.isBlank()) {
+            goalNameError = "Vui lòng nhập tên mục tiêu"
+        }
+
+        val target = goalTarget.toLongOrNull()
+
+        goalTargetError = when {
+
+            goalTarget.isBlank() ->
+                "Vui lòng nhập số tiền mục tiêu"
+
+            goalTarget.any { it !in '0'..'9' } ->
+                "Số tiền chỉ được chứa chữ số"
+
+            goalTarget.length > 12 ->
+                "Số tiền tối đa 12 chữ số"
+
+            target == null || target <= 0L ->
+                "Số tiền phải lớn hơn 0"
+
+            else -> null
+        }
+
+        if (
+            goalNameError != null ||
+            goalTargetError != null ||
+            target == null
+        ) {
+            return false
+        }
+
+        val name = goalName.trim()
+
+        return try {
+
+            finance.update { current ->
+                current.addGoal(
+                    name = name,
+                    target = target
+                )
+            }
+
+            closeGoalDialog()
+
+            true
+
+        } catch (e: IllegalArgumentException) {
+
+            goalTargetError = e.message
+                ?: "Không thể tạo mục tiêu"
+
+            false
+        }
+    }
+
     var depositIndex by mutableStateOf<Int?>(null)
         private set
 

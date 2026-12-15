@@ -24,7 +24,39 @@ data class Txn(
 
 data class Budget(val categoryId: String, val limit: Long)
 
-data class Goal(val name: String, val target: Long, val saved: Long)
+data class Goal(
+    val name: String,
+    val target: Long,
+    val saved: Long
+) {
+
+    // Số tiền còn thiếu
+    val remaining: Long
+        get() = (target - saved).coerceAtLeast(0L)
+
+    // Đã hoàn thành hay chưa
+    val isCompleted: Boolean
+        get() = target > 0L && saved >= target
+
+    // Tỷ lệ hoàn thành
+    val progress: Float
+        get() = if (target > 0L) {
+            (saved.toFloat() / target.toFloat())
+                .coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+    // Phần trăm hoàn thành
+    val percentage: Int
+        get() = when {
+            target <= 0L -> 0
+            isCompleted -> 100
+            else -> (saved.toDouble() * 100 / target)
+                .toInt()
+                .coerceIn(0, 99)
+        }
+}
 
 data class Member(val id: String, val name: String)
 

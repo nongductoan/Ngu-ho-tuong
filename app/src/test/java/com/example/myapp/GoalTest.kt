@@ -5,6 +5,9 @@ import com.example.myapp.data.toDb
 import com.example.myapp.data.toModel
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.example.myapp.data.Goal
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 
 class GoalTest {
 
@@ -202,5 +205,97 @@ class GoalTest {
         assertEquals(updated.wallets, restored.wallets)
         assertEquals(updated.goals, restored.goals)
         assertEquals(updated.totalAssets, restored.totalAssets)
+    }
+
+    @Test
+    fun createGoalSuccessfully() {
+
+        val result = data.addGoal(
+            "Mua điện thoại",
+            15_000_000
+        )
+
+        val goal = result.goals.last()
+
+        assertEquals("Mua điện thoại", goal.name)
+        assertEquals(15_000_000L, goal.target)
+        assertEquals(0L, goal.saved)
+
+        assertEquals(
+            data.goals.size + 1,
+            result.goals.size
+        )
+    }
+
+    @Test
+    fun createGoalKeepsTotalAssets() {
+
+        val result = data.addGoal(
+            "Du lịch",
+            5_000_000
+        )
+
+        assertEquals(data.totalAssets, result.totalAssets)
+        assertEquals(data.wallets, result.wallets)
+        assertEquals(data.txns, result.txns)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectBlankGoalName() {
+        data.addGoal("    ", 1_000_000)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectZeroGoalTarget() {
+        data.addGoal("Laptop", 0)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectNegativeGoalTarget() {
+        data.addGoal("Laptop", -1_000_000)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectTooLargeGoalTarget() {
+        data.addGoal("Laptop", 1_000_000_000_000L)
+    }
+
+    @Test
+    fun calculateGoalProgress() {
+        val goal = Goal(
+            "Laptop",
+            20_000_000,
+            5_000_000
+        )
+        assertEquals(15_000_000L, goal.remaining)
+        assertEquals(25, goal.percentage)
+        assertEquals(0.25f, goal.progress, 0.001f)
+        assertFalse(goal.isCompleted)
+    }
+
+    @Test
+    fun completedGoalStatus() {
+        val goal = Goal(
+            "Laptop",
+            20_000_000,
+            20_000_000
+        )
+        assertEquals(0L, goal.remaining)
+        assertEquals(100, goal.percentage)
+        assertEquals(1f, goal.progress, 0.001f)
+        assertTrue(goal.isCompleted)
+    }
+
+    @Test
+    fun databaseMappingKeepsNewGoal() {
+        val updated = data.addGoal(
+            "Mua xe",
+            30_000_000
+        )
+        val restored = updated.toDb().toModel()
+        assertEquals(
+            updated.goals,
+            restored.goals
+        )
     }
 }
