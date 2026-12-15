@@ -28,6 +28,8 @@ import com.example.myapp.ui.viewmodel.ReportViewModel
 import com.example.myapp.ui.viewmodel.PlanViewModel
 import com.example.myapp.ui.viewmodel.GroupDetailViewModel
 import com.example.myapp.ui.viewmodel.AddGroupExpenseViewModel
+import com.example.myapp.ui.viewmodel.AddGroupViewModel
+import com.example.myapp.domain.Catalog
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
@@ -618,6 +620,127 @@ class ViewModelTest {
         assertEquals(
             afterFirstSave,
             repo.data.value
+        )
+    }
+
+    @Test
+    fun createGroupUsesLoggedInUser() {
+
+        val repo = FakeFinance()
+        val auth = FakeAuth()
+
+        auth.session.value = Session(
+            uid = "user123",
+            name = "Nguyễn Văn Nam",
+            email = "nam@example.com"
+        )
+
+        val vm = AddGroupViewModel(repo, auth)
+
+        vm.onName("Đi du lịch")
+        vm.onMembers("Bình, Chi")
+
+        assertTrue(vm.save())
+
+        val created = repo.data.value.groups.last()
+
+        assertEquals(
+            "Nguyễn Văn Nam",
+            created.memberName(Catalog.ME)
+        )
+
+        assertEquals(3, created.members.size)
+    }
+
+    @Test
+    fun rejectCreateGroupWithoutLogin() {
+
+        val repo = FakeFinance()
+        val auth = FakeAuth()
+
+        val vm = AddGroupViewModel(repo, auth)
+
+        vm.onName("Đi chơi")
+
+        assertFalse(vm.save())
+
+        assertEquals(
+            "Vui lòng đăng nhập lại",
+            vm.saveError
+        )
+
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun parseGroupMembersCorrectly() {
+
+        val vm = AddGroupViewModel(
+            FakeFinance(),
+            FakeAuth()
+        )
+
+        vm.onMembers(" Bình, Chi, , Dũng,   ")
+
+        assertEquals(
+            listOf("Bình", "Chi", "Dũng"),
+            vm.parseMembers()
+        )
+    }
+
+    @Test
+    fun rejectRepeatedCreateGroup() {
+
+        val repo = FakeFinance()
+        val auth = FakeAuth()
+
+        auth.session.value = Session(
+            "user123",
+            "Nguyễn Văn Nam",
+            "nam@example.com"
+        )
+
+        val vm = AddGroupViewModel(repo, auth)
+
+        vm.onName("Đi chơi")
+        vm.onMembers("Bình, Chi")
+
+        assertTrue(vm.save())
+
+        val afterFirstSave = repo.data.value
+
+        assertFalse(vm.save())
+
+        assertEquals(
+            afterFirstSave,
+            repo.data.value
+        )
+    }
+
+    @Test
+    fun differentGroupsHaveDifferentIds() {
+
+        val repo = FakeFinance()
+        val auth = FakeAuth()
+
+        auth.session.value = Session(
+            "user123",
+            "Nguyễn Văn Nam",
+            "nam@example.com"
+        )
+
+        val first = AddGroupViewModel(repo, auth)
+        first.onName("Nhóm 1")
+        assertTrue(first.save())
+
+        val second = AddGroupViewModel(repo, auth)
+        second.onName("Nhóm 2")
+        assertTrue(second.save())
+
+        val groups = repo.data.value.groups.takeLast(2)
+
+        assertTrue(
+            groups[0].id != groups[1].id
         )
     }
 

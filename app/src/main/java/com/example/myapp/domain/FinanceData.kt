@@ -9,6 +9,7 @@ import com.example.myapp.data.Transfer
 import com.example.myapp.data.TxType
 import com.example.myapp.data.Txn
 import com.example.myapp.data.Wallet
+import com.example.myapp.data.Member
 
 /** Danh mục và hằng số dùng chung. */
 object Catalog {
@@ -512,6 +513,69 @@ data class FinanceData(
     }
 
     fun addGroup(group: Group) = copy(groups = groups + group)
+
+    fun createLocalGroup(
+        groupId: String,
+        groupName: String,
+        ownerName: String,
+        memberNames: List<String>
+    ): FinanceData {
+        val trimmedName = groupName.trim()
+        val trimmedOwner = ownerName.trim()
+
+        require(groupId.isNotBlank()) {
+            "ID nhóm không hợp lệ"
+        }
+
+        require(groups.none { it.id == groupId }) {
+            "ID nhóm đã tồn tại"
+        }
+
+        require(trimmedName.isNotEmpty()) {
+            "Tên nhóm không được để trống"
+        }
+
+        require(trimmedOwner.isNotEmpty()) {
+            "Tên người tạo nhóm không hợp lệ"
+        }
+
+        val cleanedNames = memberNames
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        // Người tạo nhóm
+        val owner = Member(
+            id = Catalog.ME,
+            name = trimmedOwner
+        )
+
+        // Các thành viên còn lại
+        val otherMembers = cleanedNames.mapIndexed { index, name ->
+
+            Member(
+                id = "n${index + 1}",
+                name = name
+            )
+        }
+
+        val newGroup = Group(
+            id = groupId,
+            name = trimmedName,
+            members = listOf(owner) + otherMembers,
+            expenses = emptyList(),
+            paid = emptyList()
+        )
+
+        val error = newGroup.dataError()
+
+        require(error == null) {
+            error ?: "Dữ liệu nhóm không hợp lệ"
+        }
+
+        return copy(
+            groups = groups + newGroup
+        )
+    }
 
     private fun updateGroup(
         id: String,

@@ -8,6 +8,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.Catalog
+import com.example.myapp.data.toDb
+import com.example.myapp.data.toModel
 
 class GroupTest {
     private val group = Group(
@@ -258,7 +261,6 @@ class GroupTest {
     }
 
     private fun createFinanceData(): FinanceData {
-
         val updated = group.copy(
             expenses = listOf(
                 createExpense(300_000)
@@ -272,7 +274,6 @@ class GroupTest {
 
     @Test
     fun addGroupExpenseSuccessfully() {
-
         val data = FinanceData(
             groups = listOf(group)
         )
@@ -290,7 +291,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectUnknownGroupExpense() {
-
         val data = createFinanceData()
 
         data.addGroupExpense(
@@ -301,7 +301,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectDuplicateExpenseId() {
-
         val data = createFinanceData()
 
         data.addGroupExpense(
@@ -312,7 +311,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectInvalidPayer() {
-
         val data = FinanceData(
             groups = listOf(group)
         )
@@ -328,7 +326,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectBlankExpenseTitle() {
-
         val data = FinanceData(
             groups = listOf(group)
         )
@@ -343,7 +340,6 @@ class GroupTest {
 
     @Test
     fun markPaidSuccessfully() {
-
         val data = createFinanceData()
 
         val result = data.markPaid(
@@ -359,7 +355,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectDuplicatePayment() {
-
         val data = createFinanceData()
 
         val transfer = Transfer(
@@ -375,7 +370,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectOverpayment() {
-
         createFinanceData().markPaid(
             "g1",
             Transfer("m2", "m1", 150_000)
@@ -384,7 +378,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectSelfPayment() {
-
         createFinanceData().markPaid(
             "g1",
             Transfer("m2", "m2", 50_000)
@@ -393,7 +386,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectReversePayment() {
-
         createFinanceData().markPaid(
             "g1",
             Transfer("m1", "m2", 50_000)
@@ -402,7 +394,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectUnknownPaymentMember() {
-
         createFinanceData().markPaid(
             "g1",
             Transfer("unknown", "m1", 50_000)
@@ -411,7 +402,6 @@ class GroupTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectZeroPayment() {
-
         createFinanceData().markPaid(
             "g1",
             Transfer("m2", "m1", 0)
@@ -420,7 +410,6 @@ class GroupTest {
 
     @Test
     fun partialPaymentKeepsRemainingDebt() {
-
         val result = createFinanceData().markPaid(
             "g1",
             Transfer("m2", "m1", 40_000)
@@ -435,7 +424,6 @@ class GroupTest {
 
     @Test
     fun detectInvalidGroupData() {
-
         val invalidGroup = group.copy(
             expenses = listOf(
                 createExpense(
@@ -446,6 +434,147 @@ class GroupTest {
         )
 
         assertTrue(invalidGroup.dataError() != null)
+    }
+
+    @Test
+    fun createLocalGroupSuccessfully() {
+        val data = FinanceData()
+
+        val result = data.createLocalGroup(
+            groupId = "g1",
+            groupName = "Đi du lịch",
+            ownerName = "Nguyễn Văn A",
+            memberNames = listOf("Bình", "Chi")
+        )
+
+        val created = result.groups.single()
+
+        assertEquals("Đi du lịch", created.name)
+        assertEquals(3, created.members.size)
+
+        assertEquals(
+            "Nguyễn Văn A",
+            created.memberName(Catalog.ME)
+        )
+
+        assertTrue(created.expenses.isEmpty())
+        assertTrue(created.paid.isEmpty())
+    }
+
+    @Test
+    fun createGroupTrimsNames() {
+        val result = FinanceData().createLocalGroup(
+            groupId = "g1",
+            groupName = "  Đi Sapa  ",
+            ownerName = "  Nguyễn Văn A  ",
+            memberNames = listOf(
+                " Bình ",
+                " Chi ",
+                "",
+                "   "
+            )
+        )
+
+        val created = result.groups.single()
+
+        assertEquals("Đi Sapa", created.name)
+        assertEquals(3, created.members.size)
+
+        assertEquals(
+            listOf("Nguyễn Văn A", "Bình", "Chi"),
+            created.members.map { it.name }
+        )
+    }
+
+    @Test
+    fun groupMemberIdsAreUnique() {
+        val result = FinanceData().createLocalGroup(
+            "g1",
+            "Nhóm bạn",
+            "An",
+            listOf("Bình", "Bình", "Chi")
+        )
+
+        val ids = result.groups
+            .single()
+            .members
+            .map { it.id }
+
+        assertEquals(ids.size, ids.toSet().size)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectBlankGroupName() {
+        FinanceData().createLocalGroup(
+            "g1",
+            "    ",
+            "An",
+            listOf("Bình")
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectBlankGroupOwner() {
+        FinanceData().createLocalGroup(
+            "g1",
+            "Đi chơi",
+            "",
+            listOf("Bình")
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectDuplicateGroupId() {
+        val data = FinanceData(
+            groups = listOf(group)
+        )
+
+        data.createLocalGroup(
+            "g1",
+            "Nhóm mới",
+            "An",
+            listOf("Bình")
+        )
+    }
+
+    @Test
+    fun newGroupHasZeroBalances() {
+
+        val result = FinanceData().createLocalGroup(
+            "g1",
+            "Đi chơi",
+            "An",
+            listOf("Bình", "Chi")
+        )
+
+        val created = result.groups.single()
+
+        assertEquals(0L, created.total)
+
+        assertTrue(
+            created.balances().values.all {
+                it == 0L
+            }
+        )
+
+        assertTrue(created.suggestions().isEmpty())
+    }
+
+    @Test
+    fun databaseMappingKeepsCreatedGroup() {
+        val updated = FinanceData().createLocalGroup(
+            "g1",
+            "Đi chơi",
+            "An",
+            listOf("Bình", "Chi")
+        )
+
+        val restored = updated.toDb().toModel()
+
+        assertEquals(
+            updated.groups,
+            restored.groups
+        )
     }
 
 }

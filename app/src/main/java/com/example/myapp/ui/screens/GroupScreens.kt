@@ -202,7 +202,11 @@ fun GroupDetailScreen(id: String) {
             TopBar("", onBack = { nav.pop() })
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                 Text(g.name, style = AppType.headline, color = c.text)
-                Text("${g.members.size} thành viên · ${g.expenses.size} khoản chi · mã mời ${g.id.uppercase().padEnd(6, 'X').take(6)}", style = AppType.body, color = c.textMuted)
+                Text(
+                    "${g.members.size} thành viên · ${g.expenses.size} khoản chi",
+                    style = AppType.body,
+                    color = c.textMuted
+                )
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -392,15 +396,82 @@ fun AddGroupExpenseScreen(id: String) {
 fun AddGroupScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val vm = appViewModel { AddGroupViewModel(finance) }
-    Column(Modifier.fillMaxSize().background(c.surface)) {
-        TopBar("Tạo nhóm", onBack = { nav.pop() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppField("Tên nhóm", vm.name, { vm.name = it }, placeholder = "Ví dụ: Đi Sapa", error = vm.nameError)
-            AppField("Thành viên", vm.members, { vm.members = it }, placeholder = "Bình, Chi, Dũng", helper = "Ngăn cách bằng dấu phẩy. Bạn luôn là thành viên.")
+
+    val vm = appViewModel {
+        AddGroupViewModel(finance, auth)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.surface)
+    ) {
+
+        TopBar(
+            "Tạo nhóm",
+            onBack = { nav.pop() }
+        )
+
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+
+            verticalArrangement =
+                Arrangement.spacedBy(16.dp)
+        ) {
+
+            AppField(
+                label = "Tên nhóm",
+                value = vm.name,
+                onChange = vm::onName,
+                placeholder = "Ví dụ: Đi Sapa",
+                error = vm.nameError
+            )
+
+            Text(
+                "Người tạo: ${vm.ownerName}",
+                style = AppType.bodyBold,
+                color = c.text
+            )
+
+            AppField(
+                label = "Thành viên",
+                value = vm.members,
+                onChange = vm::onMembers,
+                placeholder = "Bình, Chi, Dũng",
+                helper = "Ngăn cách bằng dấu phẩy. Bạn đã được thêm tự động."
+            )
+
+            Text(
+                "Tổng số thành viên: ${vm.parseMembers().size + 1}",
+                style = AppType.body,
+                color = c.textMuted
+            )
+
+            vm.saveError?.let { error ->
+
+                Text(
+                    error,
+                    style = AppType.body,
+                    color = c.expense
+                )
+            }
         }
-        Column(Modifier.padding(20.dp)) {
-            AppButton("Tạo nhóm", { if (vm.save()) nav.pop() })
+
+        Column(
+            Modifier.padding(20.dp)
+        ) {
+
+            AppButton(
+                "Tạo nhóm",
+                {
+                    if (vm.save()) {
+                        nav.pop()
+                    }
+                }
+            )
         }
     }
 }

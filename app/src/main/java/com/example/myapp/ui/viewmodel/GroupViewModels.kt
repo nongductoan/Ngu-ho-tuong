@@ -10,6 +10,8 @@ import com.example.myapp.data.GroupExpense
 import com.example.myapp.data.Member
 import com.example.myapp.data.Transfer
 import com.example.myapp.domain.Catalog
+import com.example.myapp.data.AuthRepository
+import java.util.UUID
 
 class GroupsViewModel(finance: FinanceRepository) : ViewModel() {
     val data = finance.data
@@ -207,18 +209,114 @@ class AddGroupExpenseViewModel(
     }
 }
 
-class AddGroupViewModel(private val finance: FinanceRepository) : ViewModel() {
+class AddGroupViewModel(
+    private val finance: FinanceRepository,
+    private val auth: AuthRepository
+) : ViewModel() {
     var name by mutableStateOf("")
-    var members by mutableStateOf("")
-    private var tried by mutableStateOf(false)
-    val nameError get() = if (tried && name.isBlank()) "Vui lòng nhập tên nhóm" else null
+        private set
 
+    var members by mutableStateOf("")
+        private set
+
+    var nameError by mutableStateOf<String?>(null)
+        private set
+
+    var saveError by mutableStateOf<String?>(null)
+        private set
+
+    private var saved = false
+
+    // Tên người dùng đang đăng nhập
+    val ownerName: String
+        get() = auth.session.value
+            ?.name
+            ?.trim()
+            .orEmpty()
+
+    // Cập nhật tên nhóm
+    fun onName(value: String) {
+        name = value
+        nameError = null
+        saveError = null
+    }
+
+    // Cập nhật danh sách thành viên
+    fun onMembers(value: String) {
+        members = value
+        saveError = null
+    }
+
+    // Tách chuỗi thành danh sách thành viên
+    fun parseMembers(): List<String> {
+
+        return members
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    // Lưu nhóm
     fun save(): Boolean {
-        tried = true
-        if (name.isBlank()) return false
-        val others = members.split(",").map { it.trim() }.filter { it.isNotEmpty() }.mapIndexed { i, n -> Member("n${i + 10}", n) }
-        finance.update { it.addGroup(Group("g${it.groups.size + 1}", name.trim(), listOf(Member(Catalog.ME, "An")) + others)) }
-        return true
+
+        if (saved) return false
+
+        nameError = null
+        saveError = null
+
+        val session = auth.session.value
+
+        if (session == null) {
+            saveError = "Vui lòng đăng nhập lại"
+            return false
+        }
+
+        if (name.isBlank()) {
+            nameError = "Vui lòng nhập tên nhóm"
+            return false
+        }
+
+        val creatorName = session.name.trim()
+
+        if (creatorName.isBlank()) {
+            saveError = "Không tìm thấy tên người dùng"
+            return false
+        }
+
+        val groupId = UUID.randomUUID().toString()
+
+        val groupName = name.trim()
+
+        val memberNames = parseMembers()
+
+        return try {
+
+            finance.update { current ->
+
+                current.createLocalGroup(
+                    groupId = groupId,
+                    groupName = groupName,
+                    ownerName = creatorName,
+                    memberNames = memberNames
+                )
+            }
+
+            if (finance.data.value.group(groupId) == null) {
+                saveError = "Chưa thể lưu nhóm, vui lòng thử lại"
+                return false
+            }
+
+            saved = true
+
+            true
+
+        } catch (e: IllegalArgumentException) {
+
+            saveError = e.message
+                ?: "Không thể tạo nhóm"
+
+            false
+        }
     }
 }
 
