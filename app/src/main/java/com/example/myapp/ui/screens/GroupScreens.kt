@@ -41,8 +41,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -50,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.myapp.data.SharedGroupsState
 import com.example.myapp.data.vnd
 import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
@@ -82,8 +85,17 @@ private fun MemberAvatar(name: String, index: Int) {
 fun GroupsScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val vm = appViewModel { GroupsViewModel(finance) }
+    val vm = appViewModel {
+        GroupsViewModel(
+            finance,
+            sharedGroups
+        )
+    }
     val data by vm.data.collectAsStateWithLifecycle()
+    val onlineState by vm.onlineGroups
+        .collectAsStateWithLifecycle(
+            initialValue = SharedGroupsState.Loading
+        )
     val validGroups = data.groups.filter {
         it.dataError() == null
     }
@@ -95,6 +107,72 @@ fun GroupsScreen() {
     Column(Modifier.fillMaxSize()) {
         TopBar("Nhóm")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionHeader("Nhóm trực tuyến")
+
+            AppButton(
+                text = "Tạo nhóm trực tuyến",
+                onClick = vm::openOnlineGroupDialog,
+                style = BtnStyle.Secondary
+            )
+
+            when (val state = onlineState) {
+                SharedGroupsState.SignedOut -> {
+                    Text(
+                        "Vui lòng đăng nhập",
+                        color = c.textMuted
+                    )
+                }
+
+                SharedGroupsState.Loading -> {
+                    Text(
+                        "Đang tải nhóm...",
+                        color = c.textMuted
+                    )
+                }
+
+                SharedGroupsState.WaitingForServer -> {
+                    Text(
+                        "Đang chờ kết nối máy chủ...",
+                        color = c.textMuted
+                    )
+                }
+
+                is SharedGroupsState.Error -> {
+                    Text(
+                        state.message,
+                        color = c.expense
+                    )
+                }
+
+                is SharedGroupsState.Success -> {
+                    if (state.groups.isEmpty()) {
+                        Text(
+                            "Chưa có nhóm trực tuyến",
+                            color = c.textMuted
+                        )
+                    }
+
+                    state.groups.forEach { group ->
+                        AppCard {
+                            Text(
+                                group.name,
+                                style = AppType.titleCard,
+                                color = c.text
+                            )
+
+                            Spacer(Modifier.height(4.dp))
+
+                            Text(
+                                "${group.memberCount} thành viên",
+                                style = AppType.body,
+                                color = c.textMuted
+                            )
+                        }
+                    }
+                }
+            }
+
+            SectionHeader("Nhóm trên thiết bị")
             if (validGroups.isNotEmpty()) {
                 val all = validGroups.map {
                     it.balances()[Catalog.ME] ?: 0L
@@ -114,7 +192,7 @@ fun GroupsScreen() {
             if (data.groups.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Groups, null, tint = c.outlineStrong, modifier = Modifier.size(48.dp))
-                    Text("Chưa có nhóm nào", style = AppType.titleCard, color = c.text)
+                    Text("Chưa có nhóm trên thiết bị", style = AppType.titleCard, color = c.text)
                     Text("Tạo nhóm để chia tiền chuyến đi, nhà trọ, bữa ăn...", style = AppType.body, color = c.textMuted)
                 }
             }
@@ -165,6 +243,52 @@ fun GroupsScreen() {
                 }
             }
         }
+    }
+    if (vm.onlineDialogOpen) {
+        AlertDialog(
+            onDismissRequest = vm::closeOnlineGroupDialog,
+            title = {
+                Text("Tạo nhóm trực tuyến")
+            },
+            text = {
+                Column(
+                    verticalArrangement =
+                        Arrangement.spacedBy(12.dp)
+                ) {
+                    AppField(
+                        label = "Tên nhóm",
+                        value = vm.onlineGroupName,
+                        onChange = vm::onOnlineGroupName,
+                        placeholder = "Du lịch Đà Lạt",
+                        error = vm.onlineGroupError
+                    )
+
+                    if (vm.isCreatingGroup) {
+                        Text(
+                            "Đang tạo nhóm trên máy chủ...",
+                            style = AppType.body,
+                            color = c.textMuted
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = vm::createOnlineGroup,
+                    enabled = !vm.isCreatingGroup
+                ) {
+                    Text("Tạo nhóm")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::closeOnlineGroupDialog,
+                    enabled = !vm.isCreatingGroup
+                ) {
+                    Text("Hủy")
+                }
+            }
+        )
     }
 }
 

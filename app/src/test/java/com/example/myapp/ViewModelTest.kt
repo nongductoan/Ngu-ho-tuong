@@ -31,6 +31,10 @@ import com.example.myapp.ui.viewmodel.AddGroupExpenseViewModel
 import com.example.myapp.ui.viewmodel.AddGroupViewModel
 import com.example.myapp.domain.Catalog
 import com.example.myapp.ui.viewmodel.JoinGroupViewModel
+import com.example.myapp.data.SharedGroupRepository
+import com.example.myapp.data.SharedGroupsState
+import com.example.myapp.ui.viewmodel.GroupsViewModel
+import kotlinx.coroutines.flow.flowOf
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
@@ -46,6 +50,30 @@ private class FakeAuth : AuthRepository {
         if (pass == "matkhau123") null else "Email hoặc mật khẩu không đúng"
     override suspend fun resetPassword(email: String): String? = null
     override suspend fun logout() = Unit
+}
+
+private class FakeSharedGroupRepository :
+    SharedGroupRepository {
+    var createCount = 0
+
+    var lastCreatedName = ""
+
+    var createError: String? = null
+
+    override fun observeMyGroups() =
+        flowOf<SharedGroupsState>(
+            SharedGroupsState.Success(emptyList())
+        )
+
+    override suspend fun createGroup(
+        name: String
+    ): String? {
+        createCount++
+
+        lastCreatedName = name
+
+        return createError
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -796,6 +824,134 @@ class ViewModelTest {
         vm.onCode("ABC@12")
 
         assertFalse(vm.validateCode())
+    }
+
+    @Test
+    fun createOnlineGroupSuccessfully() {
+        val shared = FakeSharedGroupRepository()
+
+        val vm = GroupsViewModel(
+            FakeFinance(),
+            shared
+        )
+
+        vm.openOnlineGroupDialog()
+        vm.onOnlineGroupName("Du lịch Đà Lạt")
+
+        vm.createOnlineGroup()
+
+        assertEquals(1, shared.createCount)
+
+        assertEquals(
+            "Du lịch Đà Lạt",
+            shared.lastCreatedName
+        )
+
+        assertFalse(vm.onlineDialogOpen)
+        assertFalse(vm.isCreatingGroup)
+        assertNull(vm.onlineGroupError)
+    }
+
+    @Test
+    fun rejectBlankOnlineGroupName() {
+        val shared = FakeSharedGroupRepository()
+
+        val vm = GroupsViewModel(
+            FakeFinance(),
+            shared
+        )
+
+        vm.openOnlineGroupDialog()
+        vm.onOnlineGroupName("   ")
+
+        vm.createOnlineGroup()
+
+        assertEquals(0, shared.createCount)
+        assertTrue(vm.onlineGroupError != null)
+        assertTrue(vm.onlineDialogOpen)
+    }
+
+    @Test
+    fun rejectLongOnlineGroupName() {
+        val shared = FakeSharedGroupRepository()
+
+        val vm = GroupsViewModel(
+            FakeFinance(),
+            shared
+        )
+
+        vm.openOnlineGroupDialog()
+        vm.onOnlineGroupName("A".repeat(101))
+
+        vm.createOnlineGroup()
+
+        assertEquals(0, shared.createCount)
+        assertTrue(vm.onlineGroupError != null)
+    }
+
+    @Test
+    fun onlineGroupCreationShowsServerError() {
+        val shared = FakeSharedGroupRepository()
+
+        shared.createError = "Không có quyền truy cập"
+
+        val vm = GroupsViewModel(
+            FakeFinance(),
+            shared
+        )
+
+        vm.openOnlineGroupDialog()
+        vm.onOnlineGroupName("Nhóm bạn")
+
+        vm.createOnlineGroup()
+
+        assertEquals(
+            "Không có quyền truy cập",
+            vm.onlineGroupError
+        )
+
+        assertTrue(vm.onlineDialogOpen)
+        assertFalse(vm.isCreatingGroup)
+    }
+
+    @Test
+    fun cancelOnlineGroupCreation() {
+        val shared = FakeSharedGroupRepository()
+
+        val vm = GroupsViewModel(
+            FakeFinance(),
+            shared
+        )
+
+        vm.openOnlineGroupDialog()
+        vm.onOnlineGroupName("Nhóm bạn")
+
+        vm.closeOnlineGroupDialog()
+
+        assertFalse(vm.onlineDialogOpen)
+        assertEquals("", vm.onlineGroupName)
+        assertEquals(0, shared.createCount)
+    }
+
+    @Test
+    fun onlineGroupDoesNotChangeLocalData() {
+        val local = FakeFinance()
+        val shared = FakeSharedGroupRepository()
+
+        val vm = GroupsViewModel(
+            local,
+            shared
+        )
+
+        vm.openOnlineGroupDialog()
+        vm.onOnlineGroupName("Nhóm trực tuyến")
+
+        vm.createOnlineGroup()
+
+        assertEquals(
+            SampleData,
+            local.data.value
+        )
     }
 
 }

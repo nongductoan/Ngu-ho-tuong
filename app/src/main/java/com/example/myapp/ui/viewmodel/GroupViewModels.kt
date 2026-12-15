@@ -11,9 +11,95 @@ import com.example.myapp.data.Transfer
 import com.example.myapp.domain.Catalog
 import com.example.myapp.data.AuthRepository
 import java.util.UUID
+import androidx.lifecycle.viewModelScope
+import com.example.myapp.data.SharedGroupRepository
+import kotlinx.coroutines.launch
 
-class GroupsViewModel(finance: FinanceRepository) : ViewModel() {
+class GroupsViewModel(
+    finance: FinanceRepository,
+    private val sharedGroups: SharedGroupRepository
+) : ViewModel() {
+    // Dữ liệu cục bộ
     val data = finance.data
+
+    // Dữ liệu nhóm trực tuyến
+    val onlineGroups = sharedGroups.observeMyGroups()
+
+    var onlineDialogOpen by mutableStateOf(false)
+        private set
+
+    var onlineGroupName by mutableStateOf("")
+        private set
+
+    var onlineGroupError by mutableStateOf<String?>(null)
+        private set
+
+    var isCreatingGroup by mutableStateOf(false)
+        private set
+
+    fun openOnlineGroupDialog() {
+
+        if (isCreatingGroup) return
+
+        onlineGroupName = ""
+        onlineGroupError = null
+        onlineDialogOpen = true
+    }
+
+    fun closeOnlineGroupDialog() {
+
+        if (isCreatingGroup) return
+
+        onlineDialogOpen = false
+        onlineGroupName = ""
+        onlineGroupError = null
+    }
+
+    fun onOnlineGroupName(value: String) {
+        onlineGroupName = value
+        onlineGroupError = null
+    }
+
+    fun createOnlineGroup() {
+        if (isCreatingGroup || !onlineDialogOpen) return
+
+        val name = onlineGroupName.trim()
+
+        if (name.isBlank()) {
+            onlineGroupError = "Vui lòng nhập tên nhóm"
+            return
+        }
+
+        if (name.length > 100) {
+            onlineGroupError = "Tên nhóm tối đa 100 ký tự"
+            return
+        }
+
+        isCreatingGroup = true
+        onlineGroupError = null
+
+        viewModelScope.launch {
+
+            try {
+
+                val error = sharedGroups.createGroup(name)
+
+                if (error == null) {
+
+                    onlineDialogOpen = false
+                    onlineGroupName = ""
+
+                } else {
+
+                    onlineGroupError = error
+                }
+
+            } finally {
+
+                isCreatingGroup = false
+            }
+        }
+    }
 }
 
 class GroupDetailViewModel(
