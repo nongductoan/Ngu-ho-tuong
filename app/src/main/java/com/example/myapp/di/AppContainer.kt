@@ -7,8 +7,9 @@ import com.example.myapp.data.FirebaseAuthRepository
 import com.example.myapp.data.RoomFinanceRepository
 import com.example.myapp.data.SettingsRepository
 import com.google.firebase.firestore.FirebaseFirestore
+import com.example.myapp.data.SharedGroupRepository
+import com.example.myapp.data.FirestoreSharedGroupRepository
 
-/** Nơi tạo các repository (tiêm phụ thuộc thủ công). */
 class AppContainer(context: Context) {
     val finance: FinanceRepository = RoomFinanceRepository(context.applicationContext)
 
@@ -17,5 +18,13 @@ class AppContainer(context: Context) {
 
     val firestore: FirebaseFirestore by lazy {
         FirebaseFirestore.getInstance()
+    }
+
+    val sharedGroups: SharedGroupRepository by lazy {
+
+        FirestoreSharedGroupRepository(
+            firestore = firestore,
+            auth = auth
+        )
     }
 }
