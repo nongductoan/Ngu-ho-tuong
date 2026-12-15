@@ -49,23 +49,58 @@ data class FinanceData(
 ) {
     // ---- Tính toán ----
     val totalBalance: Long get() = wallets.sumOf { it.balance }
-    val monthIncome: Long get() = txns.filter { it.type == TxType.INCOME }.sumOf { it.amount }
-    val monthExpense: Long get() = txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
+    val totalIncome: Long
+        get() = txns
+            .filter { it.type == TxType.INCOME }
+            .sumOf { it.amount }
+
+    val totalExpense: Long
+        get() = txns
+            .filter { it.type == TxType.EXPENSE }
+            .sumOf { it.amount }
+
+    val netIncome: Long
+        get() = totalIncome - totalExpense
+
+    // Giữ tương thích với các màn hình hiện tại
+    val monthIncome: Long
+        get() = totalIncome
+
+    val monthExpense: Long
+        get() = totalExpense
     val recentFirst: List<Txn> get() = txns.sortedWith(compareByDescending<Txn> { it.day }.thenByDescending { it.id })
 
     fun forMonth(
         date: Int = FinanceDate.today()
     ): FinanceData {
+        return forPeriod(
+            period = ReportPeriod.MONTH,
+            date = date
+        )
+    }
 
-        require(FinanceDate.isValid(date)) {
-            "Ngày không hợp lệ"
-        }
+    fun forRange(range: DateRange): FinanceData {
 
         val filteredTxns = txns.filter {
-            FinanceDate.sameMonth(it.day, date)
+            range.containsDate(it.day)
         }
 
         return copy(txns = filteredTxns)
+    }
+
+    fun forPeriod(
+        period: ReportPeriod,
+        date: Int = FinanceDate.today(),
+        offset: Int = 0
+    ): FinanceData {
+
+        val range = ReportDateUtils.getRange(
+            period = period,
+            date = date,
+            offset = offset
+        )
+
+        return forRange(range)
     }
 
     fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
