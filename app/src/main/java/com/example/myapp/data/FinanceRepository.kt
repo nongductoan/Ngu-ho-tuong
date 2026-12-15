@@ -1,9 +1,7 @@
 package com.example.myapp.data
 
 import android.content.Context
-import com.example.myapp.data.db.AppDatabase
 import com.example.myapp.data.db.DataDatabase
-import com.example.myapp.data.db.DbData
 import com.example.myapp.domain.FinanceData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +29,7 @@ interface FinanceRepository {
 }
 
 class RoomFinanceRepository(private val context: Context) : FinanceRepository {
-    private val state = MutableStateFlow(SampleData)
+    private val state = MutableStateFlow(FinanceData())
     override val data = state.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -40,24 +38,42 @@ class RoomFinanceRepository(private val context: Context) : FinanceRepository {
 
     override suspend fun openUser(email: String) = withContext(Dispatchers.IO) {
         closeUser()
+
         val dao = DataDatabase.forUser(context, email).dao()
-        var saved = dao.load()
-        if (saved.wallets.isEmpty()) {
-            // Dữ liệu cũ (trước khi tách theo user) chuyển cho tài khoản đầu tiên đăng nhập.
-            val legacy = AppDatabase.get(context).dao()
-            val old = legacy.load()
-            if (old.wallets.isNotEmpty()) {
-                saved = old
-                legacy.replaceAll(DbData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+
+        val saved = dao.load()
+
+        val userData = if (
+            saved.wallets.isEmpty() &&
+            saved.txns.isEmpty() &&
+            saved.budgets.isEmpty() &&
+            saved.goals.isEmpty() &&
+            saved.groups.isEmpty() &&
+            saved.members.isEmpty() &&
+            saved.expenses.isEmpty() &&
+            saved.paid.isEmpty()
+        ) {
+            val initialData = createInitialData()
+
+            dao.replaceAll(initialData.toDb())
+
+            initialData
+        } else {
+            saved.toModel()
+        }
+
+        state.value = userData
+
+        job = scope.launch {
+            state.collectLatest { data ->
+                dao.replaceAll(data.toDb())
             }
         }
-        state.value = if (saved.wallets.isNotEmpty()) saved.toModel() else SampleData
-        job = scope.launch { state.collectLatest { dao.replaceAll(it.toDb()) } }
     }
 
     override suspend fun closeUser() {
         job?.cancelAndJoin()
         job = null
-        state.value = SampleData
+        state.value = FinanceData()
     }
 }
