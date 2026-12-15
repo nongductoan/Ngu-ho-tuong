@@ -10,6 +10,6 @@ import com.example.myapp.data.SettingsRepository
 /** Nơi tạo các repository (tiêm phụ thuộc thủ công). */
 class AppContainer(context: Context) {
     val finance: FinanceRepository = RoomFinanceRepository(context.applicationContext)
-    val auth: AuthRepository = FirebaseAuthRepository(context.applicationContext, finance)
+    val auth: AuthRepository = FirebaseAuthRepository(finance)
     val settings = SettingsRepository()
 }

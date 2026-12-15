@@ -36,7 +36,6 @@ private class FakeAuth : AuthRepository {
     override suspend fun login(email: String, pass: String): String? =
         if (pass == "matkhau123") null else "Email hoặc mật khẩu không đúng"
     override suspend fun resetPassword(email: String): String? = null
-    override suspend fun demoGoogle() = Unit
     override suspend fun logout() = Unit
 }
 

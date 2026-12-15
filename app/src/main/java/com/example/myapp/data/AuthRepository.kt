@@ -1,6 +1,7 @@
 package com.example.myapp.data
 
-import android.content.Context
+import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.CancellationException
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-data class Session(val name: String, val email: String) {
+data class Session(val uid: String, val name: String, val email: String) {
     /** Tên gọi: từ cuối của họ tên (Nguyễn Văn An -> An). */
     val firstName: String get() = name.trim().substringAfterLast(' ').ifEmpty { "bạn" }
 }
@@ -26,108 +27,204 @@ interface AuthRepository {
     suspend fun register(name: String, email: String, pass: String): String?
     suspend fun login(email: String, pass: String): String?
     suspend fun resetPassword(email: String): String?
-    suspend fun demoGoogle()
     suspend fun logout()
 }
 
 /**
- * Tài khoản dùng Firebase Authentication (email/mật khẩu).
- * Phiên được nhớ thêm trong SharedPreferences; dữ liệu trên máy vẫn tách theo email.
+ * Xác thực người dùng bằng Firebase Authentication.
+ * Quản lý phiên đăng nhập bằng Firebase UID.
  */
-class FirebaseAuthRepository(context: Context, private val finance: FinanceRepository) : AuthRepository {
-    private val firebase get() = FirebaseAuth.getInstance()
-    private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
-    private val state = MutableStateFlow(restore())
+
+class FirebaseAuthRepository(private val finance: FinanceRepository) : AuthRepository {
+    private val firebase = FirebaseAuth.getInstance()
+    private val state = MutableStateFlow(
+        firebase.currentUser?.toSession()
+    )
     override val session = state.asStateFlow()
 
-    private fun restore(): Session? {
-        val email = prefs.getString("email", "").orEmpty()
-        if (email.isEmpty()) return null
-        // Phiên cũ (tài khoản cục bộ) không có trên Firebase thì phải đăng nhập lại.
-        if (email != DEMO_EMAIL && firebase.currentUser == null) {
-            prefs.edit().clear().apply()
-            return null
-        }
-        return Session(prefs.getString("name", "").orEmpty(), email)
+    private fun FirebaseUser.toSession(): Session {
+        val address = email.orEmpty()
+
+        return Session(
+            uid = uid,
+            name = displayName
+                ?.takeIf { it.isNotBlank() }
+                ?: address.substringBefore("@"),
+            email = address
+        )
     }
 
-    private suspend fun startSession(email: String, name: String) {
-        finance.openUser(email) // nạp dữ liệu của user này trước khi vào app
-        prefs.edit().putString("email", email).putString("name", name).apply()
-        state.value = Session(name, email)
+    private suspend fun startSession(user: FirebaseUser) {
+        val account = user.toSession()
+
+        finance.openUser(account.email)
+
+        state.value = account
+    }
+
+    override suspend fun register(
+        name: String,
+        email: String,
+        pass: String
+    ): String? {
+
+        val e = email.trim().lowercase()
+        val n = name.trim()
+
+        return try {
+            val result = firebase
+                .createUserWithEmailAndPassword(e, pass)
+                .await()
+
+            val user = result.user
+                ?: return "Không thể tạo tài khoản"
+
+            val profile = userProfileChangeRequest {
+                displayName = n
+            }
+
+            try {
+                user.updateProfile(profile).await()
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                // Tài khoản đã được tạo dù cập nhật tên thất bại
+                android.util.Log.w(
+                    "Auth",
+                    "Chưa cập nhật được tên người dùng",
+                    ex
+                )
+            }
+
+            startSession(user)
+
+            null
+
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Exception) {
+            firebase.signOut()
+            message(ex)
+        }
+    }
+
+    override suspend fun login(
+        email: String,
+        pass: String
+    ): String? {
+
+        val e = email.trim().lowercase()
+
+        return try {
+            val result = firebase
+                .signInWithEmailAndPassword(e, pass)
+                .await()
+
+            val user = result.user
+                ?: return "Không tìm thấy thông tin tài khoản"
+
+            startSession(user)
+
+            null
+
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Exception) {
+            firebase.signOut()
+            message(ex)
+        }
     }
 
     override suspend fun logout() {
-        /** Lưu dữ liệu tài chính trước **/
+        // Lưu dữ liệu tài chính trước
         finance.closeUser()
 
-        /** Đăng xuất Firebase **/
+        // Đăng xuất Firebase
         firebase.signOut()
 
-        /** Xóa thông tin phiên đăng nhập **/
-        prefs.edit().clear().apply()
-
+        // Xóa phiên đăng nhập trong RAM
         state.value = null
     }
 
-    override suspend fun demoGoogle() = startSession(DEMO_EMAIL, "Người Dùng Google")
+    override suspend fun resetPassword(
+        email: String
+    ): String? {
+        return try {
+            firebase.sendPasswordResetEmail(
+                email.trim().lowercase()
+            ).await()
 
-    override suspend fun register(name: String, email: String, pass: String): String? {
-        val e = email.trim().lowercase()
-        val n = name.trim()
-        try {
-            val user = firebase.createUserWithEmailAndPassword(e, pass).await().user ?: return "Có lỗi xảy ra, vui lòng thử lại"
-            user.updateProfile(userProfileChangeRequest { displayName = n }).await()
+            null
+
+        } catch (ex: CancellationException) {
+            throw ex
         } catch (ex: Exception) {
-            return message(ex)
-        }
-        startSession(e, n)
-        return null
-    }
-
-    override suspend fun login(email: String, pass: String): String? {
-        val e = email.trim().lowercase()
-        val n = try {
-            firebase.signInWithEmailAndPassword(e, pass).await().user?.displayName
-        } catch (ex: Exception) {
-            return message(ex)
-        }
-        startSession(e, n?.takeIf { it.isNotBlank() } ?: e.substringBefore('@'))
-        return null
-    }
-
-    override suspend fun resetPassword(email: String): String? = try {
-        firebase.sendPasswordResetEmail(email.trim().lowercase()).await()
-        null
-    } catch (ex: Exception) {
-        message(ex)
-    }
-
-    private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-        addOnCompleteListener { t ->
-            if (t.isSuccessful) cont.resume(t.result)
-            else cont.resumeWithException(t.exception ?: IllegalStateException("Tác vụ bị hủy"))
+            message(ex)
         }
     }
+
+    private suspend fun <T> Task<T>.await(): T =
+        suspendCancellableCoroutine { cont ->
+
+            addOnCompleteListener { task ->
+
+                if (task.isSuccessful) {
+                    cont.resume(task.result)
+                } else {
+                    cont.resumeWithException(
+                        task.exception
+                            ?: IllegalStateException(
+                                "Tác vụ bị hủy"
+                            )
+                    )
+                }
+            }
+        }
 
     private fun message(e: Exception): String = when {
-        e.message.orEmpty().contains("CONFIGURATION_NOT_FOUND") -> "Chưa bật Authentication trên Firebase Console"
-        e is FirebaseNetworkException -> "Không có kết nối mạng"
-        e is FirebaseTooManyRequestsException -> "Thử quá nhiều lần, vui lòng đợi một lát"
-        e is FirebaseAuthException -> when (e.errorCode) {
-            "ERROR_EMAIL_ALREADY_IN_USE" -> "Email này đã được đăng ký"
-            "ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND" -> "Email hoặc mật khẩu không đúng"
-            "ERROR_INVALID_EMAIL" -> "Email không đúng định dạng"
-            "ERROR_WEAK_PASSWORD" -> "Mật khẩu quá yếu"
-            "ERROR_USER_DISABLED" -> "Tài khoản đã bị khóa"
-            "ERROR_OPERATION_NOT_ALLOWED" -> "Chưa bật đăng nhập Email/Password trên Firebase"
-            else -> "Không thực hiện được (${e.errorCode})"
-        }
-        else -> "Có lỗi xảy ra, vui lòng thử lại".also { android.util.Log.w("Auth", "Lỗi xác thực", e) }
-    }
+        e.message.orEmpty().contains("CONFIGURATION_NOT_FOUND") ->
+            "Chưa bật Authentication trên Firebase Console"
 
-    private companion object {
-        /** Đăng nhập Google giả lập (chưa cấu hình Google Sign-In). */
-        const val DEMO_EMAIL = "google.demo@gmail.com"
+        e is FirebaseNetworkException ->
+            "Không có kết nối mạng"
+
+        e is FirebaseTooManyRequestsException ->
+            "Thử quá nhiều lần, vui lòng đợi một lát"
+
+        e is FirebaseAuthException -> when (e.errorCode) {
+
+            "ERROR_EMAIL_ALREADY_IN_USE" ->
+                "Email này đã được đăng ký"
+
+            "ERROR_INVALID_CREDENTIAL",
+            "ERROR_WRONG_PASSWORD",
+            "ERROR_USER_NOT_FOUND" ->
+                "Email hoặc mật khẩu không đúng"
+
+            "ERROR_INVALID_EMAIL" ->
+                "Email không đúng định dạng"
+
+            "ERROR_WEAK_PASSWORD" ->
+                "Mật khẩu quá yếu"
+
+            "ERROR_USER_DISABLED" ->
+                "Tài khoản đã bị khóa"
+
+            "ERROR_OPERATION_NOT_ALLOWED" ->
+                "Chưa bật đăng nhập Email/Password"
+
+            else ->
+                "Không thực hiện được (${e.errorCode})"
+        }
+
+        else -> {
+            android.util.Log.w(
+                "Auth",
+                "Lỗi xác thực hoặc mở dữ liệu",
+                e
+            )
+
+            "Có lỗi xảy ra, vui lòng thử lại"
+        }
     }
 }

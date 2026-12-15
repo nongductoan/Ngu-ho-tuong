@@ -121,12 +121,6 @@ fun LoginScreen() {
             modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable { nav.push(Route.Forgot) }.padding(horizontal = 12.dp, vertical = 12.dp),
         )
         AppButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.weight(1f).height(1.dp).background(c.outline))
-            Text("hoặc", style = AppType.body, color = c.textMuted)
-            Box(Modifier.weight(1f).height(1.dp).background(c.outline))
-        }
-        AppButton("Tiếp tục với Google (demo)", { vm.demoGoogle { nav.reset(Route.Main) } }, style = BtnStyle.Secondary, icon = Icons.Rounded.AccountCircle)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
             Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted)
             Text("Đăng ký", style = AppType.labelLarge, color = c.primary, modifier = Modifier.clickable { nav.push(Route.Register) })
