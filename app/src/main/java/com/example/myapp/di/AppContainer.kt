@@ -9,6 +9,8 @@ import com.example.myapp.data.SettingsRepository
 import com.google.firebase.firestore.FirebaseFirestore
 import com.example.myapp.data.SharedGroupRepository
 import com.example.myapp.data.FirestoreSharedGroupRepository
+import com.example.myapp.data.GroupInviteRepository
+import com.example.myapp.data.FirestoreGroupInviteRepository
 
 class AppContainer(context: Context) {
     val finance: FinanceRepository = RoomFinanceRepository(context.applicationContext)
@@ -24,6 +26,14 @@ class AppContainer(context: Context) {
 
         FirestoreSharedGroupRepository(
             firestore = firestore,
+            auth = auth
+        )
+    }
+
+    val groupInvites: GroupInviteRepository by lazy {
+
+        FirestoreGroupInviteRepository(
+            db = firestore,
             auth = auth
         )
     }
