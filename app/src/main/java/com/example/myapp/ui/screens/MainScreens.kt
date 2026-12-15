@@ -511,7 +511,30 @@ fun AccountScreen() {
                 ListRow(Icons.Rounded.Lock, "Bảo mật", if (settings.pinEnabled) "Đã bật mã PIN" else "Chưa bật mã PIN", Tone.Plain, { nav.push(Route.Security) }, chev)
             }
             Spacer(Modifier.height(8.dp))
-            AppButton("Đăng xuất", { vm.logout { nav.reset(Route.Login) } }, style = BtnStyle.Danger, icon = Icons.AutoMirrored.Rounded.Logout)
+
+            vm.logoutError?.let { message ->
+                Text(
+                    text = message,
+                    color = c.expense,
+                    style = AppType.body
+                )
+            }
+
+            AppButton(
+                text = if (vm.loggingOut) {
+                    "Đang lưu dữ liệu..."
+                } else {
+                    "Đăng xuất"
+                },
+                onClick = {
+                    vm.logout {
+                        nav.reset(Route.Login)
+                    }
+                },
+                enabled = !vm.loggingOut,
+                style = BtnStyle.Danger,
+                icon = Icons.AutoMirrored.Rounded.Logout
+            )
         }
     }
 }
