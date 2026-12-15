@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.Group
 import com.example.myapp.data.GroupExpense
-import com.example.myapp.data.Member
 import com.example.myapp.data.Transfer
 import com.example.myapp.domain.Catalog
 import com.example.myapp.data.AuthRepository
@@ -320,18 +319,41 @@ class AddGroupViewModel(
     }
 }
 
-class JoinGroupViewModel(private val finance: FinanceRepository) : ViewModel() {
+class JoinGroupViewModel : ViewModel() {
     var code by mutableStateOf("")
         private set
-    private var tried by mutableStateOf(false)
-    val codeError get() = if (tried && code.length != 6) "Mã mời gồm đúng 6 ký tự" else null
 
-    fun onCode(value: String) { code = value.uppercase().take(6) }
+    var codeError by mutableStateOf<String?>(null)
+        private set
+
+    fun onCode(value: String) {
+        code = value.trim().uppercase()
+        codeError = null
+    }
+
+    fun validateCode(): Boolean {
+        codeError = when {
+
+            code.isBlank() ->
+                "Vui lòng nhập mã mời"
+
+            code.length != 6 ->
+                "Mã mời phải gồm 6 ký tự"
+
+            !code.matches(Regex("[A-Z0-9]{6}")) ->
+                "Mã mời chỉ chứa chữ cái và chữ số"
+
+            else -> null
+        }
+
+        return codeError == null
+    }
 
     fun join(): Boolean {
-        tried = true
-        if (code.length != 6) return false
-        finance.update { it.addGroup(Group("j$code", "Nhóm $code", listOf(Member(Catalog.ME, "An"), Member("x1", "Hà")))) }
-        return true
+        if (!validateCode()) return false
+
+        codeError = "Chức năng nhóm trực tuyến đang được phát triển"
+
+        return false
     }
 }

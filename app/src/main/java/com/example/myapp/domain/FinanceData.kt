@@ -512,8 +512,6 @@ data class FinanceData(
         )
     }
 
-    fun addGroup(group: Group) = copy(groups = groups + group)
-
     fun createLocalGroup(
         groupId: String,
         groupName: String,

@@ -30,6 +30,7 @@ import com.example.myapp.ui.viewmodel.GroupDetailViewModel
 import com.example.myapp.ui.viewmodel.AddGroupExpenseViewModel
 import com.example.myapp.ui.viewmodel.AddGroupViewModel
 import com.example.myapp.domain.Catalog
+import com.example.myapp.ui.viewmodel.JoinGroupViewModel
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
@@ -742,6 +743,59 @@ class ViewModelTest {
         assertTrue(
             groups[0].id != groups[1].id
         )
+    }
+
+    @Test
+    fun validInviteCode() {
+        val vm = JoinGroupViewModel()
+
+        vm.onCode("ABC123")
+
+        assertTrue(vm.validateCode())
+        assertNull(vm.codeError)
+    }
+
+    @Test
+    fun inviteCodeConvertsToUppercase() {
+        val vm = JoinGroupViewModel()
+
+        vm.onCode("abc123")
+
+        assertEquals("ABC123", vm.code)
+        assertTrue(vm.validateCode())
+    }
+
+    @Test
+    fun rejectEmptyInviteCode() {
+
+        val vm = JoinGroupViewModel()
+
+        vm.onCode("")
+
+        assertFalse(vm.validateCode())
+        assertTrue(vm.codeError != null)
+    }
+
+    @Test
+    fun rejectInvalidInviteCodeLength() {
+        val vm = JoinGroupViewModel()
+
+        vm.onCode("ABC")
+
+        assertFalse(vm.validateCode())
+
+        vm.onCode("ABCDEFG")
+
+        assertFalse(vm.validateCode())
+    }
+
+    @Test
+    fun rejectInvalidInviteCharacters() {
+        val vm = JoinGroupViewModel()
+
+        vm.onCode("ABC@12")
+
+        assertFalse(vm.validateCode())
     }
 
 }

@@ -164,7 +164,6 @@ fun GroupsScreen() {
                     }
                 }
             }
-            AppButton("Tham gia bằng mã mời", { nav.push(Route.JoinGroup) }, style = BtnStyle.Secondary, icon = Icons.Rounded.QrCodeScanner)
         }
     }
 }
@@ -481,7 +480,7 @@ fun AddGroupScreen() {
 fun JoinGroupScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val vm = appViewModel { JoinGroupViewModel(finance) }
+    val vm = appViewModel { JoinGroupViewModel() }
     Column(Modifier.fillMaxSize().background(c.surface)) {
         TopBar("Tham gia nhóm", onBack = { nav.pop() })
         Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
