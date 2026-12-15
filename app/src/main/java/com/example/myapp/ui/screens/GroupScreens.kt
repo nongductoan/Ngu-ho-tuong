@@ -2,6 +2,9 @@
 
 package com.example.myapp.ui.screens
 
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import com.example.myapp.ui.PastelBadge
+import com.example.myapp.ui.pastelFor
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.Route
@@ -39,6 +42,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.SouthWest
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +65,9 @@ import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
 import com.example.myapp.ui.AppFab
 import com.example.myapp.ui.BtnStyle
+import com.example.myapp.ui.Divider
+import com.example.myapp.ui.HeroStat
+import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.SectionHeader
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
@@ -95,7 +104,7 @@ private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.I
 @Composable
 private fun MemberAvatar(name: String, index: Int) {
     val c = AppTheme.colors
-    val (bg, fg) = com.example.myapp.ui.toneColors(avatarTones[index % 4])
+    val (bg, fg) = pastelFor(name)
     Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Text(name.first().uppercase(), style = AppType.titleCard, color = fg)
     }
@@ -254,13 +263,12 @@ fun GroupsScreen() {
                     it.balances()[Catalog.ME] ?: 0L
                 }
 
-                AppCard(fill = c.container) {
-                    Text("Tổng hợp các nhóm", style = AppType.caption, color = c.textMuted)
-                    Row {
-                        Text("Được nhận ", style = AppType.bodyBold, color = c.text)
-                        Text(all.filter { it > 0 }.sum().vnd(), style = AppType.bodyBold, color = c.primary)
-                        Text(" · Cần trả ", style = AppType.bodyBold, color = c.text)
-                        Text((-all.filter { it < 0 }.sum()).vnd(), style = AppType.bodyBold, color = c.expense)
+                AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                    Text("Tổng hợp các nhóm", style = AppType.labelLarge, color = c.onHero)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HeroStat(Icons.Rounded.SouthWest, "Được nhận", all.filter { it > 0 }.sum().vnd(), Modifier.weight(1f))
+                        HeroStat(Icons.Rounded.NorthEast, "Cần trả", (-all.filter { it < 0 }.sum()).vnd(), Modifier.weight(1f))
                     }
                 }
             }
@@ -285,11 +293,9 @@ fun GroupsScreen() {
 
             for (g in validGroups) {
                 val mine = g.balances()[Catalog.ME] ?: 0L
-                AppCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable { nav.push(Route.GroupDetail(g.id)) }) {
+                AppCard(Modifier.clip(RoundedCornerShape(20.dp)).clickable { nav.push(Route.GroupDetail(g.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Groups, null, tint = c.onDeep)
-                        }
+                        PastelBadge(Icons.Rounded.Groups, g.id, 48.dp)
                         Column(Modifier.weight(1f)) {
                             Text(g.name, style = AppType.titleCard, color = c.text)
                             Text("${g.members.size} thành viên · tổng ${g.total.vnd()}", style = AppType.body, color = c.textMuted)
@@ -300,7 +306,7 @@ fun GroupsScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f)) {
                             g.members.take(4).forEachIndexed { i, m ->
-                                val (bg, fg) = com.example.myapp.ui.toneColors(avatarTones[i % 4])
+                                val (bg, fg) = pastelFor(m.name)
                                 Box(
                                     Modifier.padding(start = if (i == 0) 0.dp else 0.dp).offset(x = (-8 * i).dp).size(28.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(bg),
                                     contentAlignment = Alignment.Center,
@@ -313,8 +319,7 @@ fun GroupsScreen() {
                             mine < 0 -> Triple(c.errorContainer, c.onErrorContainer, "Bạn cần trả ${(-mine).vnd()}")
                             else -> Triple(c.containerHigh, c.textMuted, "Đã cân bằng")
                         }
-
-                        Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 4.dp))
+                        Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                 }
             }
@@ -398,39 +403,20 @@ fun GroupDetailScreen(id: String) {
     val suggestions = g.suggestions()
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("", onBack = { nav.pop() })
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-                Text(g.name, style = AppType.headline, color = c.text)
-                Text(
-                    "${g.members.size} thành viên · ${g.expenses.size} khoản chi",
-                    style = AppType.body,
-                    color = c.textMuted
-                )
-            }
+            TopBar(g.name, onBack = { nav.pop() })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppCard(Modifier.weight(1f), fill = c.primaryDeep) {
-                        Text("Tổng chi nhóm", style = AppType.labelMedium, color = c.onDeep)
-                        Text(g.total.vnd(), style = AppType.titleScreen, color = c.onDeep, maxLines = 1)
-                    }
-                    AppCard(Modifier.weight(1f)) {
-                        Text(
-                            "Phần của bạn",
-                            style = AppType.labelMedium,
-                            color = c.textMuted
-                        )
-
-                        Text(
-                            g.shareOf(Catalog.ME).vnd(),
-                            style = AppType.titleScreen,
-                            color = c.text,
-                            maxLines = 1
-                        )
+                AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                    Text("Tổng chi nhóm · ${g.members.size} thành viên · ${g.expenses.size} khoản", style = AppType.labelLarge, color = c.onHero)
+                    Text(g.total.vnd(), style = AppType.amountL, color = c.onHero, maxLines = 1)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HeroStat(Icons.Rounded.Groups, "Phần của bạn", g.shareOf(Catalog.ME).vnd(), Modifier.weight(1f))
+                        HeroStat(Icons.Rounded.QrCodeScanner, "Mã mời", g.id.uppercase().padEnd(6, 'X').take(6), Modifier.weight(1f))
                     }
                 }
-                AppCard(fill = c.container) {
+                AppCard(radius = 20.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Rounded.SwapHoriz, null, tint = c.primary)
+                        PastelBadge(Icons.Rounded.SwapHoriz, "swap")
                         Text("Gợi ý thanh toán", style = AppType.titleCard, color = c.text)
                     }
                     if (suggestions.isEmpty()) Text("Mọi người đã cân bằng, không cần chuyển thêm.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
@@ -515,7 +501,7 @@ fun AddGroupExpenseScreen(id: String) {
     }
     val sel = vm.selected
     val amountVal = vm.amountValue
-    Column(Modifier.fillMaxSize().background(c.surface)) {
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Thêm khoản chi", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AppField("Nội dung", vm.title, { vm.title = it }, placeholder = "Ví dụ: Tiền khách sạn", error = vm.titleError)
@@ -603,7 +589,7 @@ fun AddGroupScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.surface)
+            .background(c.bg)
     ) {
 
         TopBar(
@@ -688,7 +674,7 @@ fun JoinGroupScreen() {
 
     Column(
         Modifier.fillMaxSize()
-            .background(c.surface)
+            .background(c.bg)
     ) {
         TopBar(
             "Tham gia nhóm",
