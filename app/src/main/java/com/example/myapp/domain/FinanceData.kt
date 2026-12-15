@@ -33,7 +33,56 @@ object Catalog {
     }
 }
 
-data class BudgetStatus(val category: Category, val limit: Long, val used: Long)
+enum class BudgetLevel {
+    NORMAL,
+    WARNING,
+    REACHED,
+    EXCEEDED
+}
+
+data class BudgetStatus(
+    val category: Category,
+    val limit: Long,
+    val used: Long
+) {
+
+    // Số tiền còn lại
+    val remaining: Long
+        get() = (limit - used).coerceAtLeast(0L)
+
+    // Số tiền vượt ngân sách
+    val exceededAmount: Long
+        get() = (used - limit).coerceAtLeast(0L)
+
+    // Tỷ lệ sử dụng ngân sách
+    val ratio: Float
+        get() = if (limit > 0L) {
+            used.toFloat() / limit.toFloat()
+        } else {
+            0f
+        }
+
+    // Phần trăm đã sử dụng
+    val percentage: Int
+        get() = if (limit > 0L) {
+            (used.toDouble() * 100 / limit).toInt()
+        } else {
+            0
+        }
+
+    // Trạng thái ngân sách
+    val level: BudgetLevel
+        get() = when {
+            used > limit -> BudgetLevel.EXCEEDED
+
+            used == limit -> BudgetLevel.REACHED
+
+            used >= limit - limit / 5 ->
+                BudgetLevel.WARNING
+
+            else -> BudgetLevel.NORMAL
+        }
+}
 
 /**
  * Toàn bộ dữ liệu tài chính của một người dùng.
@@ -199,7 +248,90 @@ data class FinanceData(
 
     fun addWallet(name: String, balance: Long) = copy(wallets = wallets + Wallet("w${nextId()}", name, balance, "wallet"))
 
-    fun addBudget(categoryId: String, limit: Long) = copy(budgets = budgets + Budget(categoryId, limit))
+    fun addBudget(
+        categoryId: String,
+        limit: Long
+    ): FinanceData {
+
+        require(limit > 0L) {
+            "Hạn mức phải lớn hơn 0"
+        }
+
+        require(
+            Catalog.categories.any {
+                it.id == categoryId &&
+                        it.type == TxType.EXPENSE
+            }
+        ) {
+            "Danh mục chi tiêu không hợp lệ"
+        }
+
+        require(
+            budgets.none {
+                it.categoryId == categoryId
+            }
+        ) {
+            "Danh mục này đã có ngân sách"
+        }
+
+        val newBudget = Budget(
+            categoryId = categoryId,
+            limit = limit
+        )
+
+        return copy(
+            budgets = budgets + newBudget
+        )
+    }
+
+    fun updateBudget(
+        categoryId: String,
+        newLimit: Long
+    ): FinanceData {
+
+        require(newLimit > 0L) {
+            "Hạn mức mới phải lớn hơn 0"
+        }
+
+        require(
+            budgets.any {
+                it.categoryId == categoryId
+            }
+        ) {
+            "Không tìm thấy ngân sách"
+        }
+
+        val updatedBudgets = budgets.map { budget ->
+
+            if (budget.categoryId == categoryId) {
+
+                budget.copy(
+                    limit = newLimit
+                )
+
+            } else {
+
+                budget
+            }
+        }
+
+        return copy(
+            budgets = updatedBudgets
+        )
+    }
+
+    fun deleteBudget(
+        categoryId: String
+    ): FinanceData {
+
+        val updatedBudgets = budgets.filterNot {
+            it.categoryId == categoryId
+        }
+
+        return copy(
+            budgets = updatedBudgets
+        )
+    }
 
     fun deposit(goalIndex: Int, amount: Long) =
         copy(goals = goals.mapIndexed { i, g -> if (i == goalIndex) g.copy(saved = g.saved + amount) else g })
