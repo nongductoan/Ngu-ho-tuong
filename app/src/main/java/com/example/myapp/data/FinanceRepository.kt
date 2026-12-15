@@ -1,20 +1,21 @@
 package com.example.myapp.data
 
 import android.content.Context
+import android.util.Log
+import com.example.myapp.data.db.DataDao
 import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Nguồn dữ liệu duy nhất cho các ViewModel. */
 interface FinanceRepository {
@@ -31,49 +32,127 @@ interface FinanceRepository {
 class RoomFinanceRepository(private val context: Context) : FinanceRepository {
     private val state = MutableStateFlow(FinanceData())
     override val data = state.asStateFlow()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var job: Job? = null
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO
+    )
 
-    override fun update(change: (FinanceData) -> FinanceData) = state.update(change)
+    /** Đồng bộ các thao tác với database **/
+    private val dbMutex = Mutex()
 
-    override suspend fun openUser(email: String) = withContext(Dispatchers.IO) {
-        closeUser()
+    /** Bảo vệ việc thay đổi trạng thái trong RAM **/
+    private val stateLock = Any()
 
-        val dao = DataDatabase.forUser(context, email).dao()
+    /** DAO của tài khoản đang đăng nhập **/
+    private var currentDao: DataDao? = null
 
-        val saved = dao.load()
+    /** Dữ liệu gần nhất đã ghi thành công **/
+    private var lastSaved: FinanceData? = null
 
-        val userData = if (
-            saved.wallets.isEmpty() &&
-            saved.txns.isEmpty() &&
-            saved.budgets.isEmpty() &&
-            saved.goals.isEmpty() &&
-            saved.groups.isEmpty() &&
-            saved.members.isEmpty() &&
-            saved.expenses.isEmpty() &&
-            saved.paid.isEmpty()
-        ) {
-            val initialData = createInitialData()
-
-            dao.replaceAll(initialData.toDb())
-
-            initialData
-        } else {
-            saved.toModel()
+    override fun update(change: (FinanceData) -> FinanceData) {
+        val dao = synchronized(stateLock) {
+            val activeDao = currentDao ?: return
+            state.value = change(state.value)
+            activeDao
         }
 
-        state.value = userData
+        scope.launch {
+            try {
+                dbMutex.withLock {
+                    if (currentDao === dao) {
+                        saveIfChanged(dao, state.value)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(
+                    "FinanceRepository",
+                    "Không thể lưu dữ liệu",
+                    e
+                )
+            }
+        }
+    }
 
-        job = scope.launch {
-            state.collectLatest { data ->
-                dao.replaceAll(data.toDb())
+    private suspend fun saveIfChanged(
+        dao: DataDao,
+        snapshot: FinanceData
+    ) {
+        if (snapshot == lastSaved) return
+
+        dao.replaceAll(snapshot.toDb())
+
+        lastSaved = snapshot
+    }
+
+    override suspend fun openUser(
+        email: String
+    ) = withContext(Dispatchers.IO) {
+
+        dbMutex.withLock {
+            flushAndClear()
+
+            val dao = DataDatabase
+                .forUser(context, email)
+                .dao()
+
+            val saved = dao.load()
+
+            val userData = if (
+                saved.wallets.isEmpty() &&
+                saved.txns.isEmpty() &&
+                saved.budgets.isEmpty() &&
+                saved.goals.isEmpty() &&
+                saved.groups.isEmpty() &&
+                saved.members.isEmpty() &&
+                saved.expenses.isEmpty() &&
+                saved.paid.isEmpty()
+            ) {
+                val initialData = createInitialData()
+
+                dao.replaceAll(initialData.toDb())
+
+                initialData
+            } else {
+                saved.toModel()
+            }
+
+            synchronized(stateLock) {
+                currentDao = dao
+                lastSaved = userData
+                state.value = userData
             }
         }
     }
 
     override suspend fun closeUser() {
-        job?.cancelAndJoin()
-        job = null
-        state.value = FinanceData()
+        withContext(Dispatchers.IO) {
+            dbMutex.withLock {
+                flushAndClear()
+            }
+        }
+    }
+
+    private suspend fun flushAndClear() {
+
+        val dao = currentDao ?: return
+
+        while (true) {
+            val snapshot = state.value
+
+            saveIfChanged(dao, snapshot)
+
+            synchronized(stateLock) {
+                if (state.value === snapshot) {
+
+                    currentDao = null
+                    lastSaved = null
+
+                    state.value = FinanceData()
+
+                    return
+                }
+            }
+        }
     }
 }
