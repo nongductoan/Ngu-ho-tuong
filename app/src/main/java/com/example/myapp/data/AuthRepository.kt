@@ -58,10 +58,16 @@ class FirebaseAuthRepository(context: Context, private val finance: FinanceRepos
     }
 
     override suspend fun logout() {
-        state.value = null
-        prefs.edit().clear().apply()
-        firebase.signOut()
+        /** Lưu dữ liệu tài chính trước **/
         finance.closeUser()
+
+        /** Đăng xuất Firebase **/
+        firebase.signOut()
+
+        /** Xóa thông tin phiên đăng nhập **/
+        prefs.edit().clear().apply()
+
+        state.value = null
     }
 
     override suspend fun demoGoogle() = startSession(DEMO_EMAIL, "Người Dùng Google")
