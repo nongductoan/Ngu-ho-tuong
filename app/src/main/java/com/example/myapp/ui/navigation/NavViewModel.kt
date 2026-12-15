@@ -21,6 +21,10 @@ sealed interface Route {
     data object ConfirmOcr : Route
     data object Plan : Route
     data object Wallets : Route
+    data class WalletDetail(val id: String, val openSettings: Boolean = false) : Route
+    /** Nạp tiền vào ví [id] từ ví khác ([incoming] = true) hoặc chuyển từ ví [id] sang ví khác. */
+    data class WalletMove(val id: String, val incoming: Boolean) : Route
+    data object AddWallet : Route
     data object Categories : Route
     data object Security : Route
     data object Lock : Route

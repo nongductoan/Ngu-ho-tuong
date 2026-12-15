@@ -36,6 +36,9 @@ import com.example.myapp.ui.screens.RegisterScreen
 import com.example.myapp.ui.screens.ScanScreen
 import com.example.myapp.ui.screens.SecurityScreen
 import com.example.myapp.ui.screens.WalletsScreen
+import com.example.myapp.ui.screens.WalletDetailScreen
+import com.example.myapp.ui.screens.WalletMoveScreen
+import com.example.myapp.ui.screens.AddWalletScreen
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.screens.OnlineGroupDetailScreen
 
@@ -66,6 +69,9 @@ fun App(nav: NavViewModel) {
                         Route.ConfirmOcr -> ConfirmOcrScreen()
                         Route.Plan -> PlanScreen()
                         Route.Wallets -> WalletsScreen()
+                        is Route.WalletDetail -> WalletDetailScreen(r.id, r.openSettings)
+                        is Route.WalletMove -> WalletMoveScreen(r.id, r.incoming)
+                        Route.AddWallet -> AddWalletScreen()
                         Route.Categories -> CategoriesScreen()
                         Route.Security -> SecurityScreen()
                         Route.Lock -> LockScreen()

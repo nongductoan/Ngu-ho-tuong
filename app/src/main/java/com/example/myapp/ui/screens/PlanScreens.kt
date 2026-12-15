@@ -557,49 +557,6 @@ fun PlanScreen() {
     }
 }
 
-// ---------------- S18 Ví ----------------
-@Composable
-fun WalletsScreen() {
-    val c = AppTheme.colors
-    val nav = LocalNav.current
-    val vm = appViewModel { WalletsViewModel(finance) }
-    val data by vm.data.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize()) {
-            TopBar("Ví và tài khoản", onBack = { nav.pop() })
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                AppCard(fill = c.primaryDeep, radius = 28.dp, padding = 20.dp) {
-                    Text("Tổng số dư", style = AppType.label, color = c.onDeep)
-                    Text(data.totalBalance.vnd(), style = AppType.amountL, color = c.onDeep)
-                }
-                AppCard(padding = 0.dp) {
-                    data.wallets.forEachIndexed { i, w ->
-                        ListRow(w.icon, w.name, null, Tone.Info) { Text(w.balance.vnd(), style = AppType.bodyBold, color = c.text) }
-                    }
-                }
-                AppButton("Chuyển tiền giữa các ví", { nav.push(Route.AddTxn(TxType.TRANSFER)) }, style = BtnStyle.Secondary)
-            }
-        }
-        AppFab({ vm.adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp), "Thêm ví")
-    }
-    if (vm.adding) {
-        AlertDialog(
-            onDismissRequest = { vm.adding = false },
-            title = { Text("Thêm ví") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppField("Tên ví", vm.name, { vm.name = it }, placeholder = "Ví dụ: ZaloPay")
-                    AppField("Số dư ban đầu (đ)", vm.balance, vm::onBalance, keyboardType = KeyboardType.Number, placeholder = "0")
-                }
-            },
-            confirmButton = {
-                TextButton({ vm.save() }) { Text("Lưu") }
-            },
-            dismissButton = { TextButton({ vm.adding = false }) { Text("Hủy") } },
-        )
-    }
-}
-
 // ---------------- S19 Danh mục ----------------
 @Composable
 fun CategoriesScreen() {
