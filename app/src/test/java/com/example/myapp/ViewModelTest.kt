@@ -510,4 +510,64 @@ class ViewModelTest {
         assertFalse(vm.isWithdrawing)
     }
 
+    @Test
+    fun cancelDeleteGoalKeepsData() {
+
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        val goal = repo.data.value.goals.first()
+
+        vm.requestDeleteGoal(goal)
+        vm.cancelDeleteGoal()
+
+        assertNull(vm.deletingGoal)
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun rejectDeletingFundedGoalThroughViewModel() {
+
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        vm.requestDeleteGoal(
+            repo.data.value.goals.first()
+        )
+
+        assertFalse(vm.confirmDeleteGoal())
+        assertTrue(vm.deleteGoalError != null)
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun rejectDeletingChangedGoal() {
+
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        repo.update {
+            it.addGoal("Mua xe", 20_000_000)
+        }
+
+        val index = repo.data.value.goals.lastIndex
+
+        vm.requestDeleteGoal(
+            repo.data.value.goals[index]
+        )
+
+        repo.update {
+            it.deposit(index, "cash", 100_000)
+        }
+
+        val beforeDelete = repo.data.value
+
+        assertFalse(vm.confirmDeleteGoal())
+
+        assertEquals(
+            beforeDelete,
+            repo.data.value
+        )
+    }
+
 }

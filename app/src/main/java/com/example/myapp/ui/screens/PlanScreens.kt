@@ -211,6 +211,19 @@ fun PlanScreen() {
                                     fill = false
                                 )
                             }
+                            if (g.saved == 0L) {
+                                TextButton(
+                                    onClick = {
+                                        vm.requestDeleteGoal(g)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        "Xóa mục tiêu",
+                                        color = c.expense
+                                    )
+                                }
+                            }
                         }
                     }
                     AppCard(fill = c.container) {
@@ -348,6 +361,52 @@ fun PlanScreen() {
             dismissButton = {
                 TextButton(
                     onClick = vm::cancelDeleteBudget
+                ) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
+
+    vm.deletingGoal?.let { goal ->
+        AlertDialog(
+            onDismissRequest = vm::cancelDeleteGoal,
+            title = {
+                Text("Xóa mục tiêu")
+            },
+            text = {
+
+                Column(
+                    verticalArrangement =
+                        Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Text(
+                        "Bạn có chắc muốn xóa mục tiêu ${goal.name}?"
+                    )
+
+                    vm.deleteGoalError?.let { error ->
+
+                        Text(
+                            error,
+                            color = c.expense
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { vm.confirmDeleteGoal() }
+                ) {
+                    Text(
+                        "Xóa",
+                        color = c.expense
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::cancelDeleteGoal
                 ) {
                     Text("Hủy")
                 }

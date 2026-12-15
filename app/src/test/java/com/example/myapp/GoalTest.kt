@@ -395,4 +395,53 @@ class GoalTest {
         assertEquals(data, result)
     }
 
+    @Test
+    fun deleteEmptyGoalSuccessfully() {
+
+        val updated = data.addGoal(
+            "Mua xe",
+            30_000_000
+        )
+
+        val result = updated.deleteGoal(
+            updated.goals.lastIndex
+        )
+
+        assertEquals(data, result)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectDeleteGoalWithMoney() {
+        data.deleteGoal(0)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectDeleteUnknownGoal() {
+        data.deleteGoal(999)
+    }
+
+    @Test
+    fun withdrawThenDeleteKeepsAssets() {
+
+        val result = data
+            .withdrawGoal(
+                0,
+                "cash",
+                data.goals[0].saved
+            )
+            .deleteGoal(0)
+
+        assertEquals(
+            data.totalAssets,
+            result.totalAssets
+        )
+
+        assertEquals(
+            data.goals.size - 1,
+            result.goals.size
+        )
+
+        assertEquals(data.txns, result.txns)
+    }
+
 }

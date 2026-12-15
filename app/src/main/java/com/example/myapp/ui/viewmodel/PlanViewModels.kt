@@ -436,6 +436,52 @@ class PlanViewModel(
             false
         }
     }
+    // ================= XÓA MỤC TIÊU =================
+    var deletingGoal by mutableStateOf<Goal?>(null)
+        private set
+
+    var deleteGoalError by mutableStateOf<String?>(null)
+        private set
+
+    fun requestDeleteGoal(goal: Goal) {
+        deletingGoal = goal
+        deleteGoalError = null
+    }
+
+    fun cancelDeleteGoal() {
+        deletingGoal = null
+        deleteGoalError = null
+    }
+
+    fun confirmDeleteGoal(): Boolean {
+        val goal = deletingGoal ?: return false
+
+        return try {
+
+            finance.update { current ->
+
+                val index = current.goals.indexOfFirst {
+                    it === goal
+                }
+
+                require(index >= 0) {
+                    "Mục tiêu đã thay đổi, vui lòng mở lại"
+                }
+
+                current.deleteGoal(index)
+            }
+
+            cancelDeleteGoal()
+
+            true
+
+        } catch (e: IllegalArgumentException) {
+            deleteGoalError = e.message
+                ?: "Không thể xóa mục tiêu"
+
+            false
+        }
+    }
 }
 
 class WalletsViewModel(private val finance: FinanceRepository) : ViewModel() {

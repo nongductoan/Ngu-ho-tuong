@@ -488,6 +488,29 @@ data class FinanceData(
         )
     }
 
+    fun deleteGoal(
+        goalIndex: Int
+    ): FinanceData {
+
+        require(goalIndex in goals.indices) {
+            "Mục tiêu không tồn tại"
+        }
+
+        val goal = goals[goalIndex]
+
+        require(goal.saved == 0L) {
+            "Vui lòng rút hết tiền trước khi xóa mục tiêu"
+        }
+
+        val updatedGoals = goals.filterIndexed { index, _ ->
+            index != goalIndex
+        }
+
+        return copy(
+            goals = updatedGoals
+        )
+    }
+
     fun addGroup(group: Group) = copy(groups = groups + group)
 
     private fun updateGroup(id: String, change: (Group) -> Group) = copy(groups = groups.map { if (it.id == id) change(it) else it })
