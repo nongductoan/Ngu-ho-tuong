@@ -14,6 +14,9 @@ import com.example.myapp.data.Txn
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
 import kotlinx.coroutines.launch
+import com.example.myapp.domain.DateRange
+import com.example.myapp.domain.ReportDateUtils
+import com.example.myapp.domain.ReportPeriod
 
 class OverviewViewModel(
     finance: FinanceRepository,
@@ -28,9 +31,80 @@ class OverviewViewModel(
     fun toggleHideBalance() = settingsRepo.update { it.copy(hideBalance = !it.hideBalance) }
 }
 
-class ReportViewModel(finance: FinanceRepository) : ViewModel() {
+class ReportViewModel(
+    finance: FinanceRepository
+) : ViewModel() {
+
+    // Dữ liệu tài chính gốc
     val data = finance.data
-    var period by mutableIntStateOf(1)
+
+    // Mặc định xem báo cáo tháng
+    var period by mutableStateOf(ReportPeriod.MONTH)
+        private set
+
+    // Độ lệch so với kỳ hiện tại
+    var offset by mutableIntStateOf(0)
+        private set
+
+    // Danh sách các loại báo cáo
+    val periods = ReportPeriod.entries
+
+    // Chọn loại báo cáo
+    fun selectPeriod(index: Int) {
+
+        val selected = periods.getOrNull(index)
+            ?: return
+
+        period = selected
+
+        offset = 0
+    }
+
+    // Quay về kỳ trước
+    fun previousPeriod() {
+        offset--
+    }
+
+    // Chuyển sang kỳ sau
+    fun nextPeriod() {
+        if (offset < 0) {
+            offset++
+        }
+    }
+
+    // Quay về kỳ hiện tại
+    fun resetPeriod() {
+        offset = 0
+    }
+
+    // Kiểm tra có thể chuyển sang kỳ sau không
+    val canGoNext: Boolean
+        get() = offset < 0
+
+    // Lấy khoảng ngày của kỳ đang chọn
+    fun getRange(today: Int): DateRange {
+        return ReportDateUtils.getRange(
+            period = period,
+            date = today,
+            offset = offset
+        )
+    }
+
+    // Lấy tiêu đề báo cáo
+    fun getTitle(range: DateRange): String {
+        return ReportDateUtils.getTitle(
+            period = period,
+            range = range
+        )
+    }
+
+    // Lọc dữ liệu báo cáo
+    fun getReportData(
+        source: FinanceData,
+        range: DateRange
+    ): FinanceData {
+        return source.forRange(range)
+    }
 }
 
 class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel() {

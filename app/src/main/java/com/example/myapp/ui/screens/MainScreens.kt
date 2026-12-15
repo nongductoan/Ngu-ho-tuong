@@ -347,30 +347,157 @@ fun ReportScreen() {
     val c = AppTheme.colors
     val vm = appViewModel { ReportViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
-    val parts = data.expenseByCategory()
-    val total = data.monthExpense
+    val today = rememberToday()
+    val range = remember(
+        today,
+        vm.period,
+        vm.offset
+    ) {
+        vm.getRange(today)
+    }
+    val reportData = remember(data, range) {
+        vm.getReportData(data, range)
+    }
+    val reportTitle = vm.getTitle(range)
+    val parts = reportData.expenseByCategory()
+    val income = reportData.totalIncome
+    val total = reportData.totalExpense
+    val remaining = reportData.netIncome
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
     Column(Modifier.fillMaxSize()) {
-        TopBar("Báo cáo", actions = { AppIconButton(Icons.Rounded.Download, "Xuất báo cáo", {}) })
+        TopBar("Báo cáo")
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Segmented(listOf("Tuần", "Tháng", "Năm", "Tùy chọn"), vm.period) { vm.period = it }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Kỳ trước", {})
-                Text("Tháng 12/2026", style = AppType.titleCard, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                AppIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Kỳ sau", {})
+            Segmented(
+                options = vm.periods.map { it.label },
+                selected = vm.period.ordinal,
+                onSelect = { index ->
+                    vm.selectPeriod(index)
+                }
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                AppIconButton(
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    desc = "Kỳ trước",
+                    onClick = {
+                        vm.previousPeriod()
+                    }
+                )
+
+                Text(
+                    text = reportTitle,
+                    style = AppType.titleCard,
+                    color = c.text,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            vm.resetPeriod()
+                        }
+                )
+
+                androidx.compose.material3.IconButton(
+                    onClick = {
+                        vm.nextPeriod()
+                    },
+                    enabled = vm.canGoNext
+                ) {
+                    Icon(
+                        imageVector =
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Kỳ sau"
+                    )
+                }
             }
             AppCard(fill = c.container) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column { Text("Thu", style = AppType.label, color = c.textMuted); Text(data.monthIncome.vndSigned(true), style = AppType.bodyBold, color = c.primary) }
-                    Column { Text("Chi", style = AppType.label, color = c.textMuted); Text(total.vndSigned(false), style = AppType.bodyBold, color = c.expense) }
-                    Column(horizontalAlignment = Alignment.End) { Text("Còn lại", style = AppType.label, color = c.textMuted); Text((data.monthIncome - total).vnd(), style = AppType.bodyBold, color = c.text) }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            "Thu",
+                            style = AppType.label,
+                            color = c.textMuted
+                        )
+
+                        Text(
+                            income.vndSigned(true),
+                            style = AppType.bodyBold,
+                            color = c.primary
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Chi",
+                            style = AppType.label,
+                            color = c.textMuted
+                        )
+
+                        Text(
+                            total.vndSigned(false),
+                            style = AppType.bodyBold,
+                            color = c.expense
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            if (remaining >= 0) "Còn lại"
+                            else "Thâm hụt",
+                            style = AppType.label,
+                            color = c.textMuted
+                        )
+
+                        Text(
+                            remaining.vnd(),
+                            style = AppType.bodyBold,
+                            color = if (remaining >= 0) {
+                                c.text
+                            } else {
+                                c.expense
+                            }
+                        )
+                    }
                 }
             }
             AppCard {
                 Text("Chi theo danh mục", style = AppType.titleCard, color = c.text)
+
+                if (total <= 0L) {
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Text(
+                        text = "Chưa có khoản chi trong kỳ này",
+                        style = AppType.body,
+                        color = c.textMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    return@AppCard
+                }
+
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.size(180.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(180.dp)) {
@@ -400,35 +527,6 @@ fun ReportScreen() {
                             Text("${(v * 100 / total)}%", style = AppType.bodyBold, color = c.text, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
                         }
                     }
-                }
-            }
-            AppCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Chi 6 tháng gần nhất", style = AppType.titleCard, color = c.text, modifier = Modifier.weight(1f))
-                    Text("triệu đồng", style = AppType.labelMedium, color = c.textMuted)
-                }
-                Spacer(Modifier.height(12.dp))
-                val months = listOf("T7" to 6.2, "T8" to 7.9, "T9" to 6.6, "T10" to 8.1, "T11" to 7.42, "T12" to total / 1_000_000.0)
-                val max = months.maxOf { it.second }
-                Row(Modifier.fillMaxWidth().height(170.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
-                    for ((m, v) in months) {
-                        val on = m == "T12"
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("%.1f".format(v).replace('.', ','), style = AppType.caption, color = if (on) c.text else c.textMuted)
-                            Box(Modifier.width(28.dp).height((v / max * 120).dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 6.dp, bottomEnd = 6.dp)).background(if (on) c.primary else c.primaryTint))
-                            Text(m, style = AppType.labelMedium, color = if (on) c.text else c.textMuted)
-                        }
-                    }
-                }
-            }
-            val diff = Math.round((Catalog.PREV_MONTH_EXPENSE - total) * 100.0 / Catalog.PREV_MONTH_EXPENSE)
-            AppCard(fill = c.tertiaryContainer) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Rounded.Lightbulb, null, tint = c.onTertiaryContainer)
-                    Text(
-                        "Chi tháng này ${if (diff >= 0) "giảm" else "tăng"} ${kotlin.math.abs(diff)}% so với tháng 11 (${Catalog.PREV_MONTH_EXPENSE.vnd()}).",
-                        style = AppType.body, color = c.onTertiaryContainer,
-                    )
                 }
             }
         }

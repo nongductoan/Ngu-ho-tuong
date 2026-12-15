@@ -23,6 +23,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.example.myapp.domain.ReportPeriod
+import com.example.myapp.ui.viewmodel.ReportViewModel
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
@@ -167,5 +169,89 @@ class ViewModelTest {
     fun emptyUidIsRejected() {
 
         DataDatabase.databaseName("")
+    }
+
+    @Test
+    fun reportDefaultsToCurrentMonth() {
+
+        val vm = ReportViewModel(FakeFinance())
+
+        assertEquals(ReportPeriod.MONTH, vm.period)
+        assertEquals(0, vm.offset)
+    }
+
+    @Test
+    fun reportMovesToPreviousPeriod() {
+
+        val vm = ReportViewModel(FakeFinance())
+
+        vm.previousPeriod()
+
+        assertEquals(-1, vm.offset)
+
+        val range = vm.getRange(20261215)
+
+        assertEquals(20261101, range.startDate)
+        assertEquals(20261130, range.endDate)
+    }
+
+    @Test
+    fun reportCannotMoveIntoFuture() {
+
+        val vm = ReportViewModel(FakeFinance())
+
+        vm.nextPeriod()
+
+        assertEquals(0, vm.offset)
+        assertFalse(vm.canGoNext)
+    }
+
+    @Test
+    fun reportChangingPeriodResetsOffset() {
+
+        val vm = ReportViewModel(FakeFinance())
+
+        vm.previousPeriod()
+        vm.previousPeriod()
+
+        vm.selectPeriod(ReportPeriod.YEAR.ordinal)
+
+        assertEquals(ReportPeriod.YEAR, vm.period)
+        assertEquals(0, vm.offset)
+    }
+
+    @Test
+    fun reportResetReturnsToCurrentPeriod() {
+
+        val vm = ReportViewModel(FakeFinance())
+
+        vm.previousPeriod()
+        vm.previousPeriod()
+        vm.previousPeriod()
+
+        vm.resetPeriod()
+
+        assertEquals(0, vm.offset)
+    }
+
+    @Test
+    fun reportFiltersCorrectMonth() {
+
+        val repo = FakeFinance()
+
+        val vm = ReportViewModel(repo)
+
+        val range = vm.getRange(20261215)
+
+        val report = vm.getReportData(
+            repo.data.value,
+            range
+        )
+
+        assertEquals(12000000L, report.totalIncome)
+
+        assertEquals(6830000L, report.totalExpense)
+
+        assertEquals(5170000L, report.netIncome)
     }
 }
