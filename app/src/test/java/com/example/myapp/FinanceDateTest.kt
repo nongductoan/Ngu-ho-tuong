@@ -104,4 +104,65 @@ class FinanceDateTest {
             result.recentFirst.first().day
         )
     }
+
+    @Test
+    fun filterTransactionsByMonth() {
+
+        val data = SampleData.addTxn(
+            title = "Lương tháng 1",
+            amount = 5000000,
+            type = TxType.INCOME,
+            categoryId = "salary",
+            walletId = "cash",
+            day = 20270115
+        )
+
+        val january = data.forMonth(20270101)
+
+        assertEquals(1, january.txns.size)
+
+        assertEquals(5000000L, january.monthIncome)
+
+        assertEquals(0L, january.monthExpense)
+    }
+
+    @Test
+    fun filterSameMonthDifferentYears() {
+
+        val data = SampleData.addTxn(
+            title = "Ăn sáng",
+            amount = 50000,
+            type = TxType.EXPENSE,
+            categoryId = "food",
+            walletId = "cash",
+            day = 20271201
+        )
+
+        val december2026 = data.forMonth(20261201)
+
+        val december2027 = data.forMonth(20271201)
+
+        assertEquals(
+            SampleData.monthExpense,
+            december2026.monthExpense
+        )
+
+        assertEquals(
+            50000L,
+            december2027.monthExpense
+        )
+    }
+
+    @Test
+    fun filterMonthKeepsWalletBalance() {
+
+        val filtered = SampleData.forMonth(20270101)
+
+        assertEquals(
+            SampleData.totalBalance,
+            filtered.totalBalance
+        )
+
+        assertTrue(filtered.txns.isEmpty())
+    }
 }

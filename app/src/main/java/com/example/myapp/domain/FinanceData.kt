@@ -53,6 +53,21 @@ data class FinanceData(
     val monthExpense: Long get() = txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
     val recentFirst: List<Txn> get() = txns.sortedWith(compareByDescending<Txn> { it.day }.thenByDescending { it.id })
 
+    fun forMonth(
+        date: Int = FinanceDate.today()
+    ): FinanceData {
+
+        require(FinanceDate.isValid(date)) {
+            "Ngày không hợp lệ"
+        }
+
+        val filteredTxns = txns.filter {
+            FinanceDate.sameMonth(it.day, date)
+        }
+
+        return copy(txns = filteredTxns)
+    }
+
     fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
     fun group(id: String) = groups.firstOrNull { it.id == id }
 

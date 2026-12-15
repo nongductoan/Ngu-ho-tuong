@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +61,7 @@ import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.Segmented
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
+import com.example.myapp.ui.rememberToday
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 
@@ -78,6 +80,10 @@ fun PlanScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { PlanViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    val monthData = remember(data, today) {
+        data.forMonth(today)
+    }
     val seg = vm.segment
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -86,7 +92,7 @@ fun PlanScreen() {
                 Segmented(listOf("Ngân sách", "Mục tiêu tiết kiệm"), seg) { vm.segment = it }
                 if (seg == 0) {
                     if (data.budgets.isEmpty()) Text("Chưa có ngân sách. Bấm + để thêm.", style = AppType.body, color = c.textMuted)
-                    AppCard { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { for (status in data.budgetStatuses()) BudgetRow(status) } }
+                    AppCard { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { for (status in monthData.budgetStatuses()) BudgetRow(status) } }
                     Text("Khi chi vượt 80% hạn mức, ứng dụng sẽ cảnh báo; vượt 100% sẽ báo đỏ.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp))
                 } else {
                     AppCard(fill = c.container) {
@@ -218,6 +224,10 @@ fun CategoriesScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { CategoriesViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    val monthData = remember(data, today) {
+        data.forMonth(today)
+    }
     val type = vm.type
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Danh mục", onBack = { nav.pop() })
@@ -226,7 +236,7 @@ fun CategoriesScreen() {
             AppCard(padding = 0.dp) {
                 val list = vm.categories
                 list.forEachIndexed { i, cat ->
-                    ListRow(cat.icon, cat.name, if (type == TxType.EXPENSE) "Đã chi ${data.spent(cat.id).vnd()} tháng này" else null, if (type == TxType.EXPENSE) Tone.Warning else Tone.Primary)
+                    ListRow(cat.icon, cat.name, if (type == TxType.EXPENSE) "Đã chi ${monthData.spent(cat.id).vnd()} tháng này" else null, if (type == TxType.EXPENSE) Tone.Warning else Tone.Primary)
                 }
             }
         }

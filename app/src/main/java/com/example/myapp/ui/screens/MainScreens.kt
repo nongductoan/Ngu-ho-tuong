@@ -105,6 +105,9 @@ import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.TxnRow
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
+import com.example.myapp.domain.FinanceDate
+import com.example.myapp.ui.rememberToday
+import androidx.compose.runtime.remember
 
 private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -163,6 +166,11 @@ fun OverviewScreen() {
     val data by vm.data.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val hide = settings.hideBalance
+    val today = rememberToday()
+    val currentMonth = FinanceDate.month(today)
+    val monthData = remember(data, today) {
+        data.forMonth(today)
+    }
     Column(Modifier.fillMaxSize()) {
         // Top app bar: avatar + lời chào + tìm kiếm + thông báo
         Row(
@@ -173,8 +181,16 @@ fun OverviewScreen() {
                 Text(vm.userName.take(1).uppercase(), style = AppType.titleCard, color = c.onTertiaryContainer)
             }
             Column(Modifier.weight(1f)) {
-                Text("Thứ Hai, 07/12/2026", style = AppType.label, color = c.textMuted)
-                Text("Xin chào, ${vm.firstName}", style = AppType.titleCard, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${FinanceDate.dayOfWeek(today)}, ${FinanceDate.format(today)}",
+                    style = AppType.label,
+                    color = c.textMuted
+                )
+                Text(
+                    "Xin chào, ${vm.firstName}",
+                    style = AppType.titleCard, color = c.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
             Row {
                 AppIconButton(Icons.Rounded.Search, "Tìm giao dịch", { nav.tab = 2 })
@@ -198,8 +214,24 @@ fun OverviewScreen() {
                 Text(if (hide) "••••••••" else data.totalBalance.vnd(), style = AppType.amountL, color = c.onDeep)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniStat(Icons.Rounded.SouthWest, "Thu tháng 12", if (hide) "••••" else data.monthIncome.vndSigned(true), Tone.Primary, c.primary, Modifier.weight(1f))
-                    MiniStat(Icons.Rounded.NorthEast, "Chi tháng 12", if (hide) "••••" else data.monthExpense.vndSigned(false), Tone.Expense, c.expense, Modifier.weight(1f))
+                    MiniStat(
+                        Icons.Rounded.SouthWest,
+                        "Thu tháng $currentMonth",
+                        if (hide) "••••"
+                        else monthData.monthIncome.vndSigned(true),
+                        Tone.Primary,
+                        c.primary,
+                        Modifier.weight(1f)
+                    )
+                    MiniStat(
+                        Icons.Rounded.NorthEast,
+                        "Chi tháng $currentMonth",
+                        if (hide) "••••"
+                        else monthData.monthExpense.vndSigned(false),
+                        Tone.Expense,
+                        c.expense,
+                        Modifier.weight(1f)
+                    )
                 }
             }
             // Thao tác nhanh
@@ -229,10 +261,17 @@ fun OverviewScreen() {
             }
             // Ngân sách
             Column {
-                SectionHeader("Ngân sách tháng 12", "Xem tất cả") { nav.push(Route.Plan) }
+                SectionHeader(
+                    "Ngân sách tháng $currentMonth",
+                    "Xem tất cả"
+                ) {
+                    nav.push(Route.Plan)
+                }
                 AppCard {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        for (status in data.budgetStatuses()) BudgetRow(status)
+                        for (status in monthData.budgetStatuses()) {
+                            BudgetRow(status)
+                        }
                     }
                 }
             }
@@ -403,6 +442,12 @@ fun TransactionsScreen() {
     val vm = appViewModel { TransactionsViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
     val list = vm.visible(data)
+    val today = rememberToday()
+    val currentMonth = FinanceDate.month(today)
+    val monthData = remember(data, today) {
+        data.forMonth(today)
+    }
+    val remaining = monthData.monthIncome - monthData.monthExpense
     Column(Modifier.fillMaxSize()) {
         TopBar("Giao dịch")
         // Search bar M3
@@ -428,11 +473,42 @@ fun TransactionsScreen() {
             AppCard(fill = c.container, padding = 12.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Tháng 12 · ${data.txns.size} giao dịch", style = AppType.caption, color = c.textMuted)
-                        Text("Còn lại ${(data.monthIncome - data.monthExpense).vnd()}", style = AppType.bodyBold, color = c.text)
+                        Text(
+                            "Tháng $currentMonth · ${monthData.txns.size} giao dịch",
+                            style = AppType.caption,
+                            color = c.textMuted
+                        )
+                        Text(
+                            if (remaining >= 0) {
+                                "Còn lại ${remaining.vnd()}"
+                            } else {
+                                "Thâm hụt ${(-remaining).vnd()}"
+                            },
+                            style = AppType.bodyBold,
+                            color = c.text
+                        )
                     }
-                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 16.dp)) { Text("Thu", style = AppType.caption, color = c.textMuted); Text(data.monthIncome.vndSigned(true), style = AppType.bodyBold, color = c.primary) }
-                    Column(horizontalAlignment = Alignment.End) { Text("Chi", style = AppType.caption, color = c.textMuted); Text(data.monthExpense.vndSigned(false), style = AppType.bodyBold, color = c.expense) }
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.padding(end = 16.dp)
+                    ) {
+                        Text("Thu", style = AppType.caption, color = c.textMuted)
+                        Text(monthData.monthIncome.vndSigned(true),
+                            style = AppType.bodyBold, color = c.primary
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "Chi",
+                            style = AppType.caption,
+                            color = c.textMuted
+                        )
+                        Text(
+                            monthData.monthExpense.vndSigned(false),
+                            style = AppType.bodyBold,
+                            color = c.expense
+                        )
+                    }
                 }
             }
             if (list.isEmpty()) {
