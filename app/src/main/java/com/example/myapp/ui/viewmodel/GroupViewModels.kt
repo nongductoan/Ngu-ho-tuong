@@ -29,11 +29,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import com.example.myapp.data.ExpenseBook
 import com.example.myapp.data.OnlineExpense
 import com.example.myapp.data.OnlineExpenseRepository
 import com.example.myapp.data.Payment
+import com.example.myapp.data.canLeave
+import com.example.myapp.data.DebtSummary
 
 class GroupsViewModel(
     finance: FinanceRepository,
@@ -767,5 +768,35 @@ class OnlineExpenseViewModel(
         )
 
         "Đã cập nhật trạng thái thanh toán."
+    }
+
+    fun voidExpense(
+        book: ExpenseBook,
+        row: OnlineExpense
+    ) = submit(book.uid) {
+        repo.voidExpense(
+            id,
+            book.uid,
+            row
+        )
+
+        "Đã hủy khoản chi. Bạn có thể nhập lại khoản đúng."
+    }
+
+    fun leave(
+        group: SharedGroup,
+        book: ExpenseBook,
+        debt: DebtSummary
+    ) = submit(book.uid) {
+        require(group.id == id && book.canLeave(group, debt)) {
+            "Bạn cần tất toán và xử lý xong yêu cầu trước khi rời nhóm."
+        }
+
+        repo.leave(
+            group,
+            book.uid
+        )
+
+        "Đã rời nhóm."
     }
 }

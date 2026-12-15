@@ -82,6 +82,13 @@ import com.example.myapp.data.SharedGroup
 import com.example.myapp.data.Transfer
 import com.example.myapp.data.summary
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import com.example.myapp.data.DebtSummary
+import com.example.myapp.data.canLeave
+import com.example.myapp.data.fits
+import com.example.myapp.data.allows
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
 
@@ -1030,9 +1037,7 @@ fun OnlineGroupDetailScreen(id: String) {
                         }
 
                         item {
-                            SectionHeader(
-                                "Khoản chi (${book.rows.size})"
-                            )
+                            SectionHeader("Khoản chi (${book.rows.count { !it.voided }})")
                         }
 
                         items(
@@ -1068,6 +1073,25 @@ fun OnlineGroupDetailScreen(id: String) {
                                     "Người ghi: ${book.label(row.author)}",
                                     color = c.textMuted
                                 )
+
+                                if (row.voided) {
+                                    Text(
+                                        "Đã hủy · Không tính vào công nợ",
+                                        color = c.expense
+                                    )
+                                } else if (row.author == book.uid) {
+                                    ConfirmAction(
+                                        "Hủy khoản chi",
+                                        "${row.title} · ${row.amount.vnd()}\n" +
+                                                "Giữ lịch sử và tính lại công nợ. Không hoàn tiền.",
+                                        expenseVm
+                                    ) {
+                                        expenseVm.voidExpense(
+                                            book,
+                                            row
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1276,15 +1300,13 @@ private fun ExpenseForm(
 }
 
 @Composable
-private fun PaymentButton(
+private fun ConfirmAction(
     title: String,
-    t: Transfer,
+    detail: String,
     vm: OnlineExpenseViewModel,
-    action: () -> Unit
+    run: () -> Unit
 ) {
-    var open by remember(t, title) {
-        mutableStateOf(false)
-    }
+    var open by remember(title, detail) { mutableStateOf(false) }
 
     TextButton(
         onClick = { open = true },
@@ -1296,25 +1318,15 @@ private fun PaymentButton(
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
-            title = {
-                Text(title)
-            },
-
-            text = {
-                Text(
-                    "Từ UID ${t.from}\n" + "Đến UID ${t.to}\n" + "Số tiền ${t.amount.vnd()}\n" +
-                            "Chỉ ghi sổ. Hãy đối chiếu giao dịch thực tế trước khi xác nhận."
-                )
-            },
-
+            title = { Text(title) },
+            text = { Text(detail) },
             confirmButton = {
                 TextButton(
+                    enabled = !vm.busy,
                     onClick = {
                         open = false
-                        action()
-                    },
-                    enabled = !vm.busy
-
+                        run()
+                    }
                 ) {
                     Text("Xác nhận")
                 }
@@ -1338,65 +1350,110 @@ private fun DebtPanel(
 ) {
     val c = AppTheme.colors
 
-    val debt = remember(group, book) {
-        book.summary(group)
+    var debt by remember(group, book) {
+        mutableStateOf<DebtSummary?>(null)
     }
 
-    if (debt == null) {
+    var failed by remember(group, book) {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(group, book) {
+        debt = withContext(Dispatchers.Default) {
+            book.summary(group)
+        }
+
+        failed = debt == null
+    }
+
+    val result = debt
+
+    if (result == null) {
         Text(
-            "Chưa khớp dữ liệu nhóm. Vui lòng tải lại.",
-            color = c.expense
+            if (failed) {
+                "Dữ liệu nhóm chưa khớp"
+            } else {
+                "Đang tính công nợ…"
+            },
+            color = c.text
         )
+        if (failed) {
+            TextButton(
+                onClick = vm::retry
+            ) {
+                Text("Tải lại")
+            }
+        }
 
         return
     }
 
     fun line(t: Transfer) = "${book.label(t.from)} → " + "${book.label(t.to)} · " + t.amount.vnd()
-
     AppCard {
         SectionHeader("Công nợ")
 
-        debt.balances.forEach { (uid, amount) ->
-            val text = when {
-                amount > 0 -> "được nhận ${amount.vnd()}"
+        result.balances.forEach { (uid, amount) ->
+            val role = if (group.isMember(uid)) {
+                ""
+            } else {
+                " (đã rời)"
+            }
 
-                amount < 0 -> "còn nợ ${(-amount).vnd()}"
-
-                else -> "đã cân bằng"
+            val amountText = if (amount == 0L) {
+                "0 đ"
+            } else {
+                amount.vndSigned(amount > 0L)
             }
 
             Text(
-                "${book.label(uid)} · $text",
+                "${book.label(uid)}$role · $amountText",
                 color = c.text
             )
         }
 
-        val pending = book.payments.filter { it.status == "pending" }
+        Text(
+            "Dương là được nhận, âm là còn nợ.",
+            color = c.textMuted
+        )
 
-        val waiting = pending.flatMap {
-            listOf(
-                it.transfer.from,
-                it.transfer.to
-            )
-        }.toSet()
-
-        val available = debt.plan.filter {
-            it.from !in waiting && it.to !in waiting
+        val pending = book.payments.filter {
+            it.status in listOf("pending", "undo")
         }
 
-        if (available.isNotEmpty() || pending.isEmpty()) {
-            SectionHeader("Gợi ý thanh toán")
+        val waiting = pending.flatMap {
+            listOf(it.transfer.from, it.transfer.to)
+        }.toSet()
 
-            if (debt.plan.isEmpty()) {
+        val missing = result.balances.any { (id, v) ->
+            v != 0L && !group.isMember(id)
+        }
+
+        if (missing) {
+            Text(
+                "Cần mời lại người đã rời nhóm còn số dư trước khi tất toán.",
+                color = c.expense
+            )
+        } else {
+            if (
+                result.plan.isEmpty() &&
+                pending.isEmpty()
+            ) {
                 Text(
                     "Không còn công nợ.",
                     color = c.text
                 )
             }
 
-            available.forEach { step ->
+            result.plan.filter {
+                it.from !in waiting &&
+                        it.to !in waiting
+
+            }.forEach { step ->
                 val t = step.copy(
-                    amount = step.amount.coerceAtMost(999_999_999_999L)
+                    amount = minOf(
+                        step.amount,
+                        999_999_999_999L
+                    )
                 )
 
                 Text(
@@ -1405,9 +1462,10 @@ private fun DebtPanel(
                 )
 
                 if (t.from == book.uid) {
-                    PaymentButton(
+
+                    ConfirmAction(
                         "Tôi đã chuyển",
-                        t,
+                        line(t) + "\nChỉ ghi sổ sau khi chuyển tiền thật.",
                         vm
                     ) {
                         vm.report(book, t)
@@ -1417,76 +1475,144 @@ private fun DebtPanel(
         }
 
         if (pending.isNotEmpty()) {
-            SectionHeader("Chờ xác nhận")
+            SectionHeader("Chờ xử lý")
+        }
 
-            pending.forEach { p ->
-                val t = p.transfer
+        pending.forEach { p ->
+            val t = p.transfer
+            val warn = if (
+                p.status == "pending" &&
+                !result.fits(t)
+            ) {
+                "Công nợ đã thay đổi. Xác nhận có thể tạo số dư ngược. "
+            } else {
+                ""
+            }
+
+            val note = warn + "Đối chiếu thực tế: " + "${t.from} → ${t.to}, " + "${t.amount.vnd()}. Chỉ ghi sổ."
+
+            Text(
+                line(t),
+                color = c.text
+            )
+
+            if (warn.isNotEmpty()) {
                 Text(
-                    line(t),
-                    color = c.text
+                    warn,
+                    color = c.expense
+                )
+            }
+
+            if (p.status == "undo") {
+                Text(
+                    "Đang đề nghị đảo xác nhận",
+                    color = c.expense
+                )
+            }
+
+            val actions = if (p.status == "undo") {
+                listOf(
+                    "Đồng ý đảo" to "reversed",
+                    "Giữ xác nhận" to "confirmed"
                 )
 
-                if (book.uid == t.to) {
-                    PaymentButton(
-                        "Đã nhận đủ",
-                        t,
-                        vm
-                    ) {
-                        vm.resolve(
-                            book,
-                            p,
-                            "confirmed"
-                        )
-                    }
+            } else {
+                listOf(
+                    "Đã nhận đủ" to "confirmed",
+                    "Từ chối" to "rejected",
+                    "Hủy báo chuyển" to "cancelled"
+                )
+            }
 
-                    PaymentButton(
-                        "Từ chối",
-                        t,
-                        vm
-                    ) {
-                        vm.resolve(
-                            book,
-                            p,
-                            "rejected"
-                        )
-                    }
-                }
+            actions.filter {
+                p.allows(
+                    book.uid,
+                    it.second
+                )
 
-                if (book.uid == t.from) {
-                    PaymentButton(
-                        "Hủy báo chuyển",
-                        t,
-                        vm
-                    ) {
-                        vm.resolve(
-                            book,
-                            p,
-                            "cancelled"
-                        )
-                    }
+            }.forEach { (label, next) ->
+                ConfirmAction(
+                    label,
+                    note,
+                    vm
+                ) {
+
+                    vm.resolve(
+                        book,
+                        p,
+                        next
+                    )
                 }
             }
         }
 
-        val done = book.payments.filter { it.status != "pending" }
-
-        if (done.isNotEmpty()) {
-            SectionHeader("Lịch sử gần đây")
+        val done = book.payments.filter {
+            it.status !in listOf(
+                "pending",
+                "undo"
+            )
         }
 
-        done.take(5).forEach { p ->
-            val status = when (p.status) {
+        var limit by remember {
+            mutableStateOf(5)
+        }
+
+        if (done.isNotEmpty()) {
+            SectionHeader("Lịch sử")
+        }
+
+        done.take(limit).forEach { p ->
+            val label = when (p.status) {
                 "confirmed" -> "Đã nhận"
-
+                "reversed" -> "Đã đảo xác nhận"
                 "rejected" -> "Đã từ chối"
-
                 else -> "Đã hủy"
             }
 
             Text(
-                "$status · ${line(p.transfer)}",
+                "$label · ${line(p.transfer)}",
                 color = c.textMuted
             )
+
+            if (
+                p.allows(book.uid, "undo") &&
+                group.isMember(p.transfer.from)
+            ) {
+
+                ConfirmAction(
+                    "Đề nghị đảo xác nhận",
+                    line(p.transfer) + "\nChỉ dùng khi ghi nhầm. " + "Cần người gửi đồng ý. Không chuyển tiền.",
+                    vm
+                ) {
+                    vm.resolve(
+                        book,
+                        p,
+                        "undo"
+                    )
+                }
+            }
+        }
+
+        if (limit < done.size) {
+            TextButton(
+                onClick = { limit += 10 }
+            ) {
+                Text("Xem thêm")
+            }
+        }
+
+        if (book.canLeave(group, result)) {
+            ConfirmAction(
+                "Rời nhóm",
+                "Bạn sẽ mất quyền xem nhóm " + "${group.name}. " + "Lịch sử vẫn được giữ.",
+                vm
+            ) {
+                vm.leave(
+                    group,
+                    book,
+                    result
+                )
+            }
         }
     }
 }
