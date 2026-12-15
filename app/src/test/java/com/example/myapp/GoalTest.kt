@@ -387,7 +387,6 @@ class GoalTest {
 
     @Test
     fun depositThenWithdrawRestoresData() {
-
         val result = data
             .deposit(0, "cash", 500_000)
             .withdrawGoal(0, "cash", 500_000)
@@ -397,7 +396,6 @@ class GoalTest {
 
     @Test
     fun deleteEmptyGoalSuccessfully() {
-
         val updated = data.addGoal(
             "Mua xe",
             30_000_000
@@ -422,7 +420,6 @@ class GoalTest {
 
     @Test
     fun withdrawThenDeleteKeepsAssets() {
-
         val result = data
             .withdrawGoal(
                 0,

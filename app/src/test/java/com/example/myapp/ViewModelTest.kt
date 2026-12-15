@@ -481,7 +481,6 @@ class ViewModelTest {
 
     @Test
     fun withdrawThroughViewModel() {
-
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -512,7 +511,6 @@ class ViewModelTest {
 
     @Test
     fun cancelDeleteGoalKeepsData() {
-
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -527,7 +525,6 @@ class ViewModelTest {
 
     @Test
     fun rejectDeletingFundedGoalThroughViewModel() {
-
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -542,7 +539,6 @@ class ViewModelTest {
 
     @Test
     fun rejectDeletingChangedGoal() {
-
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 

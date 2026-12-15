@@ -168,8 +168,18 @@ fun GroupDetailScreen(id: String) {
                         Text(g.total.vnd(), style = AppType.titleScreen, color = c.onDeep, maxLines = 1)
                     }
                     AppCard(Modifier.weight(1f)) {
-                        Text("Mỗi người", style = AppType.labelMedium, color = c.textMuted)
-                        Text((if (g.members.isEmpty()) 0L else g.total / g.members.size).vnd(), style = AppType.titleScreen, color = c.text, maxLines = 1)
+                        Text(
+                            "Phần của bạn",
+                            style = AppType.labelMedium,
+                            color = c.textMuted
+                        )
+
+                        Text(
+                            g.shareOf(Catalog.ME).vnd(),
+                            style = AppType.titleScreen,
+                            color = c.text,
+                            maxLines = 1
+                        )
                     }
                 }
                 AppCard(fill = c.container) {
@@ -240,9 +250,48 @@ fun AddGroupExpenseScreen(id: String) {
                 }
             }
             if (vm.selectionError) Text("Chọn ít nhất một người", style = AppType.caption, color = c.expense)
-            if (sel.isNotEmpty() && amountVal > 0) {
-                AppCard(fill = c.primaryTint, border = false, radius = 16.dp, padding = 12.dp) {
-                    Text("Chia đều: mỗi người ${(amountVal / sel.size).vnd()}", style = AppType.bodyStrong, color = c.onTint)
+            if (sel.isNotEmpty() && amountVal > 0L) {
+                val shares = g.splitAmount(
+                    amount = amountVal,
+                    participants = sel
+                )
+
+                AppCard(
+                    fill = c.primaryTint,
+                    border = false,
+                    radius = 16.dp,
+                    padding = 12.dp
+                ) {
+
+                    Text(
+                        "Chi tiết chia tiền",
+                        style = AppType.bodyStrong,
+                        color = c.onTint
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    shares.forEach { (memberId, share) ->
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement =
+                                Arrangement.SpaceBetween
+                        ) {
+
+                            Text(
+                                g.memberName(memberId),
+                                style = AppType.body,
+                                color = c.onTint
+                            )
+
+                            Text(
+                                share.vnd(),
+                                style = AppType.bodyStrong,
+                                color = c.onTint
+                            )
+                        }
+                    }
                 }
             }
         }
