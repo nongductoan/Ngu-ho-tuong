@@ -10,6 +10,7 @@ import com.example.myapp.data.db.PaidEntity
 import com.example.myapp.data.db.TxnEntity
 import com.example.myapp.data.db.WalletEntity
 import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.FinanceDate
 
 /** Chuyển đổi giữa model và bảng Room. */
 fun FinanceData.toDb(): DbData {
@@ -35,7 +36,18 @@ fun FinanceData.toDb(): DbData {
 
 fun DbData.toModel() = FinanceData(
     wallets = wallets.map { Wallet(it.id, it.name, it.balance, it.iconKey) },
-    txns = txns.map { Txn(it.id, it.title, it.categoryId, it.walletId, it.toWalletId, it.amount, TxType.valueOf(it.type), it.day) },
+    txns = txns.map {
+        Txn(
+            id = it.id,
+            title = it.title,
+            categoryId = it.categoryId,
+            walletId = it.walletId,
+            toWalletId = it.toWalletId,
+            amount = it.amount,
+            type = TxType.valueOf(it.type),
+            day = FinanceDate.fromStoredDate(it.day)
+        )
+    },
     budgets = budgets.map { Budget(it.categoryId, it.limitAmount) },
     goals = goals.map { Goal(it.name, it.target, it.saved) },
     groups = groups.map { g ->

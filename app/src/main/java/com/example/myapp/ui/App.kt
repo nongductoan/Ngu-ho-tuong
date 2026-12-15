@@ -37,6 +37,7 @@ import com.example.myapp.ui.screens.ScanScreen
 import com.example.myapp.ui.screens.SecurityScreen
 import com.example.myapp.ui.screens.WalletsScreen
 import com.example.myapp.ui.theme.AppTheme
+import com.example.myapp.ui.screens.OnlineGroupDetailScreen
 
 @Composable
 fun App(nav: NavViewModel) {
@@ -50,31 +51,32 @@ fun App(nav: NavViewModel) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars)
                 .background(if (top == Route.Main) c.container else c.bg),
         )
-    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        // ViewModel của mỗi màn gắn với mục tương ứng trong ngăn xếp.
-        key(entry) {
-            CompositionLocalProvider(LocalViewModelStoreOwner provides entry, LocalNav provides nav) {
-                when (val r = top) {
-                    Route.Intro -> IntroScreen()
-                    Route.Login -> LoginScreen()
-                    Route.Register -> RegisterScreen()
-                    Route.Forgot -> ForgotScreen()
-                    Route.Main -> MainScreen()
-                    is Route.AddTxn -> AddTxnScreen(r.type)
-                    Route.Scan -> ScanScreen()
-                    Route.ConfirmOcr -> ConfirmOcrScreen()
-                    Route.Plan -> PlanScreen()
-                    Route.Wallets -> WalletsScreen()
-                    Route.Categories -> CategoriesScreen()
-                    Route.Security -> SecurityScreen()
-                    Route.Lock -> LockScreen()
-                    Route.JoinGroup -> JoinGroupScreen()
-                    Route.AddGroup -> AddGroupScreen()
-                    is Route.GroupDetail -> GroupDetailScreen(r.id)
-                    is Route.AddGroupExpense -> AddGroupExpenseScreen(r.id)
+        Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+            // ViewModel của mỗi màn gắn với mục tương ứng trong ngăn xếp.
+            key(entry) {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides entry, LocalNav provides nav) {
+                    when (val r = top) {
+                        Route.Intro -> IntroScreen()
+                        Route.Login -> LoginScreen()
+                        Route.Register -> RegisterScreen()
+                        Route.Forgot -> ForgotScreen()
+                        Route.Main -> MainScreen()
+                        is Route.AddTxn -> AddTxnScreen(r.type)
+                        Route.Scan -> ScanScreen()
+                        Route.ConfirmOcr -> ConfirmOcrScreen()
+                        Route.Plan -> PlanScreen()
+                        Route.Wallets -> WalletsScreen()
+                        Route.Categories -> CategoriesScreen()
+                        Route.Security -> SecurityScreen()
+                        Route.Lock -> LockScreen()
+                        Route.JoinGroup -> JoinGroupScreen()
+                        Route.AddGroup -> AddGroupScreen()
+                        is Route.OnlineGroupDetail -> OnlineGroupDetailScreen(r.id)
+                        is Route.GroupDetail -> GroupDetailScreen(r.id)
+                        is Route.AddGroupExpense -> AddGroupExpenseScreen(r.id)
+                    }
                 }
             }
         }
-    }
     }
 }

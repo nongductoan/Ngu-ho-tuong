@@ -9,13 +9,11 @@ import com.example.myapp.data.Transfer
 import com.example.myapp.data.TxType
 import com.example.myapp.data.Txn
 import com.example.myapp.data.Wallet
+import com.example.myapp.data.Member
 
 /** Danh mục và hằng số dùng chung. */
 object Catalog {
-    const val TODAY = 7 // 07/12/2026
     const val ME = "m1"
-    const val PREV_MONTH_EXPENSE = 7_420_000L
-    private val weekdays = arrayOf("Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật")
 
     val categories = listOf(
         Category("food", "Ăn uống", TxType.EXPENSE),
@@ -32,12 +30,60 @@ object Catalog {
     fun category(id: String) = categories.firstOrNull { it.id == id } ?: categories.first()
 
     fun dayLabel(day: Int): String {
-        val d = "%02d/12".format(day)
-        return if (day == TODAY) "Hôm nay · $d" else "${weekdays[day % 7]} · $d"
+        return FinanceDate.label(day)
     }
 }
 
-data class BudgetStatus(val category: Category, val limit: Long, val used: Long)
+enum class BudgetLevel {
+    NORMAL,
+    WARNING,
+    REACHED,
+    EXCEEDED
+}
+
+data class BudgetStatus(
+    val category: Category,
+    val limit: Long,
+    val used: Long
+) {
+
+    // Số tiền còn lại
+    val remaining: Long
+        get() = (limit - used).coerceAtLeast(0L)
+
+    // Số tiền vượt ngân sách
+    val exceededAmount: Long
+        get() = (used - limit).coerceAtLeast(0L)
+
+    // Tỷ lệ sử dụng ngân sách
+    val ratio: Float
+        get() = if (limit > 0L) {
+            used.toFloat() / limit.toFloat()
+        } else {
+            0f
+        }
+
+    // Phần trăm đã sử dụng
+    val percentage: Int
+        get() = if (limit > 0L) {
+            (used.toDouble() * 100 / limit).toInt()
+        } else {
+            0
+        }
+
+    // Trạng thái ngân sách
+    val level: BudgetLevel
+        get() = when {
+            used > limit -> BudgetLevel.EXCEEDED
+
+            used == limit -> BudgetLevel.REACHED
+
+            used >= limit - limit / 5 ->
+                BudgetLevel.WARNING
+
+            else -> BudgetLevel.NORMAL
+        }
+}
 
 /**
  * Toàn bộ dữ liệu tài chính của một người dùng.
@@ -52,9 +98,68 @@ data class FinanceData(
 ) {
     // ---- Tính toán ----
     val totalBalance: Long get() = wallets.sumOf { it.balance }
-    val monthIncome: Long get() = txns.filter { it.type == TxType.INCOME }.sumOf { it.amount }
-    val monthExpense: Long get() = txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
+
+    // Tổng tiền đã tiết kiệm
+    val totalSaved: Long
+        get() = goals.sumOf { it.saved }
+
+    // Tổng tài sản gồm tiền trong ví và tiền tiết kiệm
+    val totalAssets: Long
+        get() = totalBalance + totalSaved
+
+    val totalIncome: Long
+        get() = txns
+            .filter { it.type == TxType.INCOME }
+            .sumOf { it.amount }
+
+    val totalExpense: Long
+        get() = txns
+            .filter { it.type == TxType.EXPENSE }
+            .sumOf { it.amount }
+
+    val netIncome: Long
+        get() = totalIncome - totalExpense
+
+    // Giữ tương thích với các màn hình hiện tại
+    val monthIncome: Long
+        get() = totalIncome
+
+    val monthExpense: Long
+        get() = totalExpense
     val recentFirst: List<Txn> get() = txns.sortedWith(compareByDescending<Txn> { it.day }.thenByDescending { it.id })
+
+    fun forMonth(
+        date: Int = FinanceDate.today()
+    ): FinanceData {
+        return forPeriod(
+            period = ReportPeriod.MONTH,
+            date = date
+        )
+    }
+
+    fun forRange(range: DateRange): FinanceData {
+
+        val filteredTxns = txns.filter {
+            range.containsDate(it.day)
+        }
+
+        return copy(txns = filteredTxns)
+    }
+
+    fun forPeriod(
+        period: ReportPeriod,
+        date: Int = FinanceDate.today(),
+        offset: Int = 0
+    ): FinanceData {
+
+        val range = ReportDateUtils.getRange(
+            period = period,
+            date = date,
+            offset = offset
+        )
+
+        return forRange(range)
+    }
 
     fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
     fun group(id: String) = groups.firstOrNull { it.id == id }
@@ -81,16 +186,63 @@ data class FinanceData(
         map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it }
 
     fun addTxn(
-        title: String, amount: Long, type: TxType, categoryId: String,
-        walletId: String, toWalletId: String? = null, day: Int = Catalog.TODAY,
+        title: String,
+        amount: Long,
+        type: TxType,
+        categoryId: String,
+        walletId: String,
+        toWalletId: String? = null,
+        day: Int = FinanceDate.today()
     ): FinanceData {
-        val t = Txn(nextId(), title, categoryId, walletId, toWalletId, amount, type, day)
-        val w = when (type) {
-            TxType.EXPENSE -> wallets.adjust(walletId, -amount)
-            TxType.INCOME -> wallets.adjust(walletId, amount)
-            TxType.TRANSFER -> wallets.adjust(walletId, -amount).let { l -> toWalletId?.let { l.adjust(it, amount) } ?: l }
+        require(FinanceDate.isValid(day)) {
+            "Ngày giao dịch không hợp lệ"
         }
-        return copy(txns = listOf(t) + txns, wallets = w)
+
+        val t = Txn(
+            id = nextId(),
+            title = title,
+            categoryId = categoryId,
+            walletId = walletId,
+            toWalletId = toWalletId,
+            amount = amount,
+            type = type,
+            day = day
+        )
+
+        val w = when (type) {
+            TxType.EXPENSE ->
+                wallets.adjust(walletId, -amount)
+
+            TxType.INCOME ->
+                wallets.adjust(walletId, amount)
+
+            TxType.TRANSFER -> {
+                requireNotNull(toWalletId) {
+                    "Chưa chọn ví đích"
+                }
+
+                require(walletId != toWalletId) {
+                    "Ví nguồn và ví đích phải khác nhau"
+                }
+
+                require(wallets.any { it.id == toWalletId }) {
+                    "Ví đích không tồn tại"
+                }
+
+                require(wallets.any { it.id == walletId }) {
+                    "Ví nguồn không tồn tại"
+                }
+
+                wallets
+                    .adjust(walletId, -amount)
+                    .adjust(toWalletId, amount)
+            }
+        }
+
+        return copy(
+            txns = listOf(t) + txns,
+            wallets = w
+        )
     }
 
     /** Xóa giao dịch và hoàn lại số dư ví. */
@@ -106,16 +258,453 @@ data class FinanceData(
 
     fun addWallet(name: String, balance: Long) = copy(wallets = wallets + Wallet("w${nextId()}", name, balance, "wallet"))
 
-    fun addBudget(categoryId: String, limit: Long) = copy(budgets = budgets + Budget(categoryId, limit))
+    fun addBudget(
+        categoryId: String,
+        limit: Long
+    ): FinanceData {
 
-    fun deposit(goalIndex: Int, amount: Long) =
-        copy(goals = goals.mapIndexed { i, g -> if (i == goalIndex) g.copy(saved = g.saved + amount) else g })
+        require(limit > 0L) {
+            "Hạn mức phải lớn hơn 0"
+        }
 
-    fun addGroup(group: Group) = copy(groups = groups + group)
+        require(
+            Catalog.categories.any {
+                it.id == categoryId &&
+                        it.type == TxType.EXPENSE
+            }
+        ) {
+            "Danh mục chi tiêu không hợp lệ"
+        }
 
-    private fun updateGroup(id: String, change: (Group) -> Group) = copy(groups = groups.map { if (it.id == id) change(it) else it })
+        require(
+            budgets.none {
+                it.categoryId == categoryId
+            }
+        ) {
+            "Danh mục này đã có ngân sách"
+        }
 
-    fun addGroupExpense(groupId: String, expense: GroupExpense) = updateGroup(groupId) { it.copy(expenses = it.expenses + expense) }
+        val newBudget = Budget(
+            categoryId = categoryId,
+            limit = limit
+        )
 
-    fun markPaid(groupId: String, transfer: Transfer) = updateGroup(groupId) { it.copy(paid = it.paid + transfer) }
+        return copy(
+            budgets = budgets + newBudget
+        )
+    }
+
+    fun updateBudget(
+        categoryId: String,
+        newLimit: Long
+    ): FinanceData {
+
+        require(newLimit > 0L) {
+            "Hạn mức mới phải lớn hơn 0"
+        }
+
+        require(
+            budgets.any {
+                it.categoryId == categoryId
+            }
+        ) {
+            "Không tìm thấy ngân sách"
+        }
+
+        val updatedBudgets = budgets.map { budget ->
+
+            if (budget.categoryId == categoryId) {
+
+                budget.copy(
+                    limit = newLimit
+                )
+
+            } else {
+
+                budget
+            }
+        }
+
+        return copy(
+            budgets = updatedBudgets
+        )
+    }
+
+    fun deleteBudget(
+        categoryId: String
+    ): FinanceData {
+
+        val updatedBudgets = budgets.filterNot {
+            it.categoryId == categoryId
+        }
+
+        return copy(
+            budgets = updatedBudgets
+        )
+    }
+
+    fun addGoal(
+        name: String,
+        target: Long
+    ): FinanceData {
+        val trimmedName = name.trim()
+
+        require(trimmedName.isNotEmpty()) {
+            "Tên mục tiêu không được để trống"
+        }
+
+        require(target > 0L) {
+            "Số tiền mục tiêu phải lớn hơn 0"
+        }
+
+        require(target <= 999_999_999_999L) {
+            "Số tiền mục tiêu tối đa 12 chữ số"
+        }
+
+        val newGoal = Goal(
+            name = trimmedName,
+            target = target,
+            saved = 0L
+        )
+
+        return copy(
+            goals = goals + newGoal
+        )
+    }
+
+    fun deposit(
+        goalIndex: Int,
+        walletId: String,
+        amount: Long
+    ): FinanceData {
+        require(amount > 0L) {
+            "Số tiền phải lớn hơn 0"
+        }
+
+        require(goalIndex in goals.indices) {
+            "Mục tiêu tiết kiệm không tồn tại"
+        }
+
+        val goal = goals[goalIndex]
+
+        val wallet = requireNotNull(
+            wallets.firstOrNull { it.id == walletId }
+        ) {
+            "Ví không tồn tại"
+        }
+
+        require(wallet.balance >= amount) {
+            "Số dư ví không đủ"
+        }
+
+        require(!goal.isCompleted) {
+            "Mục tiêu đã hoàn thành"
+        }
+
+        require(amount <= goal.remaining) {
+            "Số tiền vượt quá số tiền còn thiếu"
+        }
+
+        // Trừ tiền từ ví nguồn
+        val updatedWallets = wallets.adjust(
+            walletId,
+            -amount
+        )
+
+        // Cộng tiền vào mục tiêu tiết kiệm
+        val updatedGoals = goals.mapIndexed { index, currentGoal ->
+
+            if (index == goalIndex) {
+
+                currentGoal.copy(
+                    saved = currentGoal.saved + amount
+                )
+
+            } else {
+
+                currentGoal
+            }
+        }
+
+        return copy(
+            wallets = updatedWallets,
+            goals = updatedGoals
+        )
+    }
+
+    fun withdrawGoal(
+        goalIndex: Int,
+        walletId: String,
+        amount: Long
+    ): FinanceData {
+
+        require(amount > 0L) {
+            "Số tiền phải lớn hơn 0"
+        }
+
+        require(goalIndex in goals.indices) {
+            "Mục tiêu tiết kiệm không tồn tại"
+        }
+
+        val goal = goals[goalIndex]
+
+        val wallet = requireNotNull(
+            wallets.firstOrNull { it.id == walletId }
+        ) {
+            "Ví nhận tiền không tồn tại"
+        }
+
+        require(goal.saved >= amount) {
+            "Số tiền tiết kiệm không đủ"
+        }
+
+        require(wallet.balance <= Long.MAX_VALUE - amount) {
+            "Số dư ví vượt giới hạn cho phép"
+        }
+
+        // Cộng tiền vào ví nhận
+        val updatedWallets = wallets.adjust(
+            walletId,
+            amount
+        )
+
+        // Trừ tiền từ mục tiêu
+        val updatedGoals = goals.mapIndexed { index, currentGoal ->
+
+            if (index == goalIndex) {
+
+                currentGoal.copy(
+                    saved = currentGoal.saved - amount
+                )
+
+            } else {
+
+                currentGoal
+            }
+        }
+
+        return copy(
+            wallets = updatedWallets,
+            goals = updatedGoals
+        )
+    }
+
+    fun deleteGoal(
+        goalIndex: Int
+    ): FinanceData {
+
+        require(goalIndex in goals.indices) {
+            "Mục tiêu không tồn tại"
+        }
+
+        val goal = goals[goalIndex]
+
+        require(goal.saved == 0L) {
+            "Vui lòng rút hết tiền trước khi xóa mục tiêu"
+        }
+
+        val updatedGoals = goals.filterIndexed { index, _ ->
+            index != goalIndex
+        }
+
+        return copy(
+            goals = updatedGoals
+        )
+    }
+
+    fun createLocalGroup(
+        groupId: String,
+        groupName: String,
+        ownerName: String,
+        memberNames: List<String>
+    ): FinanceData {
+        val trimmedName = groupName.trim()
+        val trimmedOwner = ownerName.trim()
+
+        require(groupId.isNotBlank()) {
+            "ID nhóm không hợp lệ"
+        }
+
+        require(groups.none { it.id == groupId }) {
+            "ID nhóm đã tồn tại"
+        }
+
+        require(trimmedName.isNotEmpty()) {
+            "Tên nhóm không được để trống"
+        }
+
+        require(trimmedOwner.isNotEmpty()) {
+            "Tên người tạo nhóm không hợp lệ"
+        }
+
+        val cleanedNames = memberNames
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        // Người tạo nhóm
+        val owner = Member(
+            id = Catalog.ME,
+            name = trimmedOwner
+        )
+
+        // Các thành viên còn lại
+        val otherMembers = cleanedNames.mapIndexed { index, name ->
+
+            Member(
+                id = "n${index + 1}",
+                name = name
+            )
+        }
+
+        val newGroup = Group(
+            id = groupId,
+            name = trimmedName,
+            members = listOf(owner) + otherMembers,
+            expenses = emptyList(),
+            paid = emptyList()
+        )
+
+        val error = newGroup.dataError()
+
+        require(error == null) {
+            error ?: "Dữ liệu nhóm không hợp lệ"
+        }
+
+        return copy(
+            groups = groups + newGroup
+        )
+    }
+
+    private fun updateGroup(
+        id: String,
+        change: (Group) -> Group
+    ): FinanceData {
+        val currentGroup = requireNotNull(
+            groups.firstOrNull { it.id == id }
+        ) {
+            "Nhóm không tồn tại"
+        }
+
+        val error = currentGroup.dataError()
+
+        require(error == null) {
+            error ?: "Dữ liệu nhóm không hợp lệ"
+        }
+
+        val updatedGroup = change(currentGroup)
+
+        val updatedError = updatedGroup.dataError()
+
+        require(updatedError == null) {
+            updatedError ?: "Dữ liệu cập nhật không hợp lệ"
+        }
+
+        return copy(
+            groups = groups.map { group ->
+
+                if (group.id == id) {
+                    updatedGroup
+                } else {
+                    group
+                }
+            }
+        )
+    }
+
+    fun addGroupExpense(
+        groupId: String,
+        expense: GroupExpense
+    ): FinanceData {
+        return updateGroup(groupId) { group ->
+            require(expense.title.isNotBlank()) {
+                "Vui lòng nhập nội dung khoản chi"
+            }
+
+            require(expense.amount > 0L) {
+                "Số tiền phải lớn hơn 0"
+            }
+
+            require(expense.amount <= 999_999_999_999L) {
+                "Số tiền tối đa 12 chữ số"
+            }
+
+            require(
+                group.members.any {
+                    it.id == expense.paidBy
+                }
+            ) {
+                "Người trả tiền không thuộc nhóm"
+            }
+
+            require(
+                group.expenses.none {
+                    it.id == expense.id
+                }
+            ) {
+                "Khoản chi đã tồn tại"
+            }
+
+            group.splitAmount(
+                amount = expense.amount,
+                participants = expense.participants
+            )
+
+            val newExpense = expense.copy(
+                title = expense.title.trim()
+            )
+
+            group.copy(
+                expenses = group.expenses + newExpense
+            )
+        }
+    }
+
+    fun markPaid(
+        groupId: String,
+        transfer: Transfer
+    ): FinanceData {
+        return updateGroup(groupId) { group ->
+            require(transfer.amount > 0L) {
+                "Số tiền thanh toán phải lớn hơn 0"
+            }
+
+            require(transfer.from != transfer.to) {
+                "Không thể thanh toán cho chính mình"
+            }
+
+            val balances = group.balances()
+
+            val senderBalance = requireNotNull(
+                balances[transfer.from]
+            ) {
+                "Người trả không tồn tại"
+            }
+
+            val receiverBalance = requireNotNull(
+                balances[transfer.to]
+            ) {
+                "Người nhận không tồn tại"
+            }
+
+            require(senderBalance < 0L) {
+                "Người trả không còn nợ"
+            }
+
+            require(receiverBalance > 0L) {
+                "Người nhận không còn khoản phải thu"
+            }
+
+            require(transfer.amount <= -senderBalance) {
+                "Số tiền vượt quá khoản nợ"
+            }
+
+            require(transfer.amount <= receiverBalance) {
+                "Số tiền vượt quá khoản phải thu"
+            }
+
+            group.copy(
+                paid = group.paid + transfer
+            )
+        }
+    }
 }

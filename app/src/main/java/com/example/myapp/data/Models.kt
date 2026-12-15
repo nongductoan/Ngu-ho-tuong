@@ -19,12 +19,44 @@ data class Txn(
     val toWalletId: String? = null,
     val amount: Long,
     val type: TxType,
-    val day: Int, // ngày trong tháng 12/2026
+    val day: Int, // Ngày giao dịch theo định dạng YYYYMMDD
 )
 
 data class Budget(val categoryId: String, val limit: Long)
 
-data class Goal(val name: String, val target: Long, val saved: Long)
+data class Goal(
+    val name: String,
+    val target: Long,
+    val saved: Long
+) {
+
+    // Số tiền còn thiếu
+    val remaining: Long
+        get() = (target - saved).coerceAtLeast(0L)
+
+    // Đã hoàn thành hay chưa
+    val isCompleted: Boolean
+        get() = target > 0L && saved >= target
+
+    // Tỷ lệ hoàn thành
+    val progress: Float
+        get() = if (target > 0L) {
+            (saved.toFloat() / target.toFloat())
+                .coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+    // Phần trăm hoàn thành
+    val percentage: Int
+        get() = when {
+            target <= 0L -> 0
+            isCompleted -> 100
+            else -> (saved.toDouble() * 100 / target)
+                .toInt()
+                .coerceIn(0, 99)
+        }
+}
 
 data class Member(val id: String, val name: String)
 
@@ -49,22 +81,184 @@ data class Group(
 
     fun memberName(id: String) = members.firstOrNull { it.id == id }?.name ?: "?"
 
-    /** Số dư từng người: dương = được nhận lại, âm = còn nợ. */
-    fun balances(): Map<String, Long> {
-        val b = members.associate { it.id to 0L }.toMutableMap()
-        for (e in expenses) {
-            b[e.paidBy] = (b[e.paidBy] ?: 0L) + e.amount
-            val share = e.amount / e.participants.size
-            e.participants.forEach { b[it] = (b[it] ?: 0L) - share }
+    // Kiểm tra tính hợp lệ của dữ liệu nhóm
+    fun dataError(): String? {
+        val memberIds = members.map { it.id }.toSet()
+
+        if (members.isEmpty()) {
+            return "Nhóm chưa có thành viên"
         }
-        for (t in paid) {
-            b[t.from] = (b[t.from] ?: 0L) + t.amount
-            b[t.to] = (b[t.to] ?: 0L) - t.amount
+
+        if (members.any { it.id.isBlank() || it.name.isBlank() }) {
+            return "Thông tin thành viên không hợp lệ"
         }
-        return b
+
+        if (memberIds.size != members.size) {
+            return "ID thành viên bị trùng"
+        }
+
+        val expenseIds = mutableSetOf<Long>()
+
+        for (expense in expenses) {
+
+            if (!expenseIds.add(expense.id)) {
+                return "ID khoản chi bị trùng"
+            }
+
+            if (expense.title.isBlank()) {
+                return "Nội dung khoản chi không hợp lệ"
+            }
+
+            if (expense.amount <= 0L) {
+                return "Số tiền khoản chi không hợp lệ"
+            }
+
+            if (expense.paidBy !in memberIds) {
+                return "Người trả tiền không thuộc nhóm"
+            }
+
+            if (expense.participants.isEmpty()) {
+                return "Khoản chi chưa có người tham gia"
+            }
+
+            if (
+                expense.participants.distinct().size !=
+                expense.participants.size
+            ) {
+                return "Thành viên tham gia bị trùng"
+            }
+
+            if (expense.participants.any { it !in memberIds }) {
+                return "Người tham gia không thuộc nhóm"
+            }
+        }
+
+        for (transfer in paid) {
+
+            if (transfer.amount <= 0L) {
+                return "Số tiền thanh toán không hợp lệ"
+            }
+
+            if (transfer.from == transfer.to) {
+                return "Không thể tự thanh toán cho chính mình"
+            }
+
+            if (
+                transfer.from !in memberIds ||
+                transfer.to !in memberIds
+            ) {
+                return "Thành viên thanh toán không thuộc nhóm"
+            }
+        }
+
+        return null
     }
 
-    /** Gợi ý thanh toán tối thiểu số giao dịch. */
+    // Chia đều tiền và phân bổ phần dư
+    fun splitAmount(
+        amount: Long,
+        participants: List<String>
+    ): Map<String, Long> {
+        require(amount > 0L) {
+            "Số tiền phải lớn hơn 0"
+        }
+
+        require(participants.isNotEmpty()) {
+            "Phải có ít nhất một người tham gia"
+        }
+
+        val selectedIds = participants.toSet()
+
+        require(selectedIds.size == participants.size) {
+            "Thành viên tham gia bị trùng"
+        }
+
+        // Giữ thứ tự thành viên trong nhóm
+        val orderedIds = members
+            .map { it.id }
+            .filter { it in selectedIds }
+
+        require(orderedIds.size == selectedIds.size) {
+            "Thành viên không tồn tại trong nhóm"
+        }
+
+        val count = orderedIds.size
+
+        val base = amount / count
+        val remainder = amount % count
+
+        return orderedIds.mapIndexed { index, memberId ->
+
+            val extra = if (index.toLong() < remainder) {
+                1L
+            } else {
+                0L
+            }
+
+            memberId to (base + extra)
+
+        }.toMap()
+    }
+
+    // Số dư từng người: dương = được nhận lại, âm = còn nợ
+    fun balances(): Map<String, Long> {
+
+        // Khởi tạo số dư của từng thành viên
+        val balances = members
+            .associate { it.id to 0L }
+            .toMutableMap()
+
+        // Xử lý các khoản chi
+        for (expense in expenses) {
+
+            val shares = splitAmount(
+                amount = expense.amount,
+                participants = expense.participants
+            )
+
+            // Người trả trước được ghi nhận số tiền đã ứng
+            balances[expense.paidBy] =
+                balances.getValue(expense.paidBy) +
+                        expense.amount
+
+            // Trừ phần chi phí của từng thành viên
+            for ((memberId, share) in shares) {
+
+                balances[memberId] =
+                    balances.getValue(memberId) - share
+            }
+        }
+
+        // Xử lý các khoản đã thanh toán
+        for (transfer in paid) {
+
+            balances[transfer.from] =
+                balances.getValue(transfer.from) +
+                        transfer.amount
+
+            balances[transfer.to] =
+                balances.getValue(transfer.to) -
+                        transfer.amount
+        }
+
+        return balances
+    }
+
+    // Tổng chi phí thực tế của một thành viên
+    fun shareOf(memberId: String): Long {
+
+        return expenses.sumOf { expense ->
+
+            val shares = splitAmount(
+                amount = expense.amount,
+                participants = expense.participants
+            )
+
+            shares[memberId] ?: 0L
+        }
+    }
+
+    // Gợi ý thanh toán tối thiểu số giao dịch
     fun suggestions(): List<Transfer> {
         val b = balances()
         val debtors = b.entries.filter { it.value < 0 }.sortedBy { it.value }.map { it.key to -it.value }.toMutableList()
@@ -84,7 +278,7 @@ data class Group(
     }
 }
 
-/** Định dạng tiền Việt: 18.450.000 đ */
+// Định dạng tiền Việt: 18.450.000 đ
 fun Long.vnd(): String {
     val s = abs(this).toString()
     val sb = StringBuilder()

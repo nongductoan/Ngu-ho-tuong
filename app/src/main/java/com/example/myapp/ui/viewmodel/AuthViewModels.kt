@@ -35,10 +35,6 @@ class LoginViewModel(private val auth: AuthRepository) : ViewModel() {
             if (authError == null) onSuccess()
         }
     }
-
-    fun demoGoogle(onSuccess: () -> Unit) {
-        viewModelScope.launch { auth.demoGoogle(); onSuccess() }
-    }
 }
 
 class RegisterViewModel(private val auth: AuthRepository) : ViewModel() {

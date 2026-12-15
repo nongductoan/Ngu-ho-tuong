@@ -24,7 +24,9 @@ class AppViewModel(
     init {
         viewModelScope.launch {
             try {
-                auth.session.value?.let { finance.openUser(it.email) }
+                auth.session.value?.let { session ->
+                    finance.openUser(session)
+                }
             } finally {
                 ready = true
             }

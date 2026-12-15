@@ -37,11 +37,11 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,13 +53,12 @@ import com.example.myapp.ui.AppCard
 import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
 import com.example.myapp.ui.AppFab
-import com.example.myapp.ui.AppProgress
 import com.example.myapp.ui.BtnStyle
-import com.example.myapp.ui.Divider
 import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.Segmented
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
+import com.example.myapp.ui.rememberToday
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 
@@ -78,6 +77,10 @@ fun PlanScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { PlanViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    val monthData = remember(data, today) {
+        data.forMonth(today)
+    }
     val seg = vm.segment
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -85,16 +88,56 @@ fun PlanScreen() {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Segmented(listOf("Ngân sách", "Mục tiêu tiết kiệm"), seg) { vm.segment = it }
                 if (seg == 0) {
-                    if (data.budgets.isEmpty()) Text("Chưa có ngân sách. Bấm + để thêm.", style = AppType.body, color = c.textMuted)
-                    AppCard { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { for (status in data.budgetStatuses()) BudgetRow(status) } }
-                    Text("Khi chi vượt 80% hạn mức, ứng dụng sẽ cảnh báo; vượt 100% sẽ báo đỏ.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp))
+                    if (data.budgets.isEmpty()) {
+                        Text(
+                            "Chưa có ngân sách. Bấm + để thêm.",
+                            style = AppType.body,
+                            color = c.textMuted
+                        )
+                    }
+
+                    for (status in monthData.budgetStatuses()) {
+                        AppCard {
+                            Column {
+                                BudgetRow(status)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            vm.openEditBudget(status)
+                                        }
+                                    ) {
+                                        Text("Sửa")
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            vm.requestDeleteBudget(status)
+                                        }
+                                    ) {
+                                        Text(
+                                            "Xóa",
+                                            color = c.expense
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        "Ứng dụng cảnh báo khi sử dụng từ 80% hạn mức và báo đỏ khi vượt ngân sách.",
+                        style = AppType.body,
+                        color = c.textMuted,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                 } else {
                     AppCard(fill = c.container) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             IconBadge(Icons.Rounded.Savings, Tone.Primary)
                             Column(Modifier.weight(1f)) {
                                 Text("Đã tiết kiệm", style = AppType.caption, color = c.textMuted)
-                                Text(data.goals.sumOf { it.saved }.vnd(), style = AppType.titleScreen, color = c.text)
+                                Text(data.totalSaved.vnd(), style = AppType.titleScreen, color = c.text)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("Mục tiêu", style = AppType.caption, color = c.textMuted)
@@ -102,8 +145,15 @@ fun PlanScreen() {
                             }
                         }
                     }
+                    if (data.goals.isEmpty()) {
+                        Text(
+                            "Bạn chưa có mục tiêu tiết kiệm. Bấm + để tạo mục tiêu mới.",
+                            style = AppType.body,
+                            color = c.textMuted
+                        )
+                    }
                     data.goals.forEachIndexed { i, g ->
-                        val p = (g.saved.toFloat() / g.target).coerceIn(0f, 1f)
+                        val p = g.progress
                         AppCard {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
@@ -120,10 +170,60 @@ fun PlanScreen() {
                                     Text(g.name, style = AppType.titleCard, color = c.text)
                                     Text("${g.saved.vnd()} / ${g.target.vnd()}", style = AppType.body, color = c.textMuted)
                                 }
-                                Text("${(g.saved * 100 / g.target)}%", style = AppType.titleScreen, color = c.primary)
+                                Text(
+                                    "${g.percentage}%",
+                                    style = AppType.titleScreen,
+                                    color = c.primary
+                                )
                             }
                             Spacer(Modifier.height(12.dp))
-                            SmallButton("Nạp tiền", { vm.openDeposit(i) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add, fill = true)
+                            if (g.isCompleted) {
+                                Text(
+                                    "Đã hoàn thành mục tiêu",
+                                    style = AppType.bodyBold,
+                                    color = c.primary
+                                )
+
+                            } else {
+                                Text(
+                                    "Còn thiếu: ${g.remaining.vnd()}",
+                                    style = AppType.body,
+                                    color = c.textMuted
+                                )
+
+                                Spacer(Modifier.height(8.dp))
+
+                                SmallButton(
+                                    "Nạp tiền",
+                                    { vm.openDeposit(i) },
+                                    Modifier.fillMaxWidth(),
+                                    icon = Icons.Rounded.Add,
+                                    fill = true
+                                )
+                            }
+                            if (g.saved > 0L) {
+                                Spacer(Modifier.height(8.dp))
+
+                                SmallButton(
+                                    "Rút tiền",
+                                    { vm.openWithdraw(i) },
+                                    Modifier.fillMaxWidth(),
+                                    fill = false
+                                )
+                            }
+                            if (g.saved == 0L) {
+                                TextButton(
+                                    onClick = {
+                                        vm.requestDeleteGoal(g)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        "Xóa mục tiêu",
+                                        color = c.expense
+                                    )
+                                }
+                            }
                         }
                     }
                     AppCard(fill = c.container) {
@@ -135,36 +235,325 @@ fun PlanScreen() {
                 }
             }
         }
-        if (seg == 0) AppFab({ vm.addingBudget = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp), label = "Thêm ngân sách")
+        if (seg == 0 && vm.freeCategories(data).isNotEmpty()) {
+            AppFab(
+                onClick = vm::openAddBudget,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+                label = "Thêm ngân sách"
+            )
+        }
+        if (seg == 1) {
+            AppFab(
+                onClick = vm::openAddGoal,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+                label = "Tạo mục tiêu"
+            )
+        }
     }
-    if (vm.addingBudget) {
+    if (vm.budgetDialogOpen) {
+
         val free = vm.freeCategories(data)
+        val editing = vm.editingBudget
+
         AlertDialog(
-            onDismissRequest = { vm.addingBudget = false },
-            title = { Text("Thêm ngân sách") },
+            onDismissRequest = vm::closeBudgetDialog,
+
+            title = {
+                Text(
+                    if (editing == null)
+                        "Thêm ngân sách"
+                    else
+                        "Sửa ngân sách"
+                )
+            },
+
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (free.isEmpty()) Text("Mọi danh mục đã có ngân sách.", style = AppType.body, color = c.textMuted)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { free.forEach { AppChip(it.name, vm.budgetCategory == it.id) { vm.budgetCategory = it.id } } }
-                    AppField("Hạn mức (đ)", vm.budgetLimit, vm::onBudgetLimit, keyboardType = KeyboardType.Number, placeholder = "2000000")
+                Column(
+                    verticalArrangement =
+                        Arrangement.spacedBy(12.dp)
+                ) {
+
+                    if (editing == null) {
+
+                        FlowRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+
+                            free.forEach { category ->
+
+                                AppChip(
+                                    category.name,
+                                    vm.budgetCategory == category.id
+                                ) {
+                                    vm.selectBudgetCategory(category.id)
+                                }
+                            }
+                        }
+
+                    } else {
+
+                        Text(
+                            editing.category.name,
+                            style = AppType.bodyBold,
+                            color = c.text
+                        )
+                    }
+
+                    AppField(
+                        label = "Hạn mức (đ)",
+                        value = vm.budgetLimit,
+                        onChange = vm::onBudgetLimit,
+                        keyboardType = KeyboardType.Number,
+                        placeholder = "2000000",
+                        error = vm.budgetError
+                    )
+                }
+            },
+
+            confirmButton = {
+                TextButton(
+                    onClick = { vm.saveBudget() },
+                    enabled = editing != null || free.isNotEmpty()
+                ) {
+                    Text("Lưu")
+                }
+            },
+
+            dismissButton = {
+                TextButton(
+                    onClick = vm::closeBudgetDialog
+                ) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
+
+    // Hộp thoại xác nhận xóa ngân sách
+    vm.deletingBudget?.let { budget ->
+        AlertDialog(
+            onDismissRequest = vm::cancelDeleteBudget,
+            title = {
+                Text("Xóa ngân sách")
+            },
+            text = {
+                Text(
+                    "Bạn có chắc muốn xóa ngân sách " +
+                            "${budget.category.name}?\n\n" +
+                            "Các giao dịch đã ghi vẫn được giữ nguyên."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = vm::confirmDeleteBudget
+                ) {
+                    Text(
+                        "Xóa",
+                        color = c.expense
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::cancelDeleteBudget
+                ) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
+
+    vm.deletingGoal?.let { goal ->
+        AlertDialog(
+            onDismissRequest = vm::cancelDeleteGoal,
+            title = {
+                Text("Xóa mục tiêu")
+            },
+            text = {
+
+                Column(
+                    verticalArrangement =
+                        Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Text(
+                        "Bạn có chắc muốn xóa mục tiêu ${goal.name}?"
+                    )
+
+                    vm.deleteGoalError?.let { error ->
+
+                        Text(
+                            error,
+                            color = c.expense
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton({ vm.saveBudget() }) { Text("Lưu") }
+                TextButton(
+                    onClick = { vm.confirmDeleteGoal() }
+                ) {
+                    Text(
+                        "Xóa",
+                        color = c.expense
+                    )
+                }
             },
-            dismissButton = { TextButton({ vm.addingBudget = false }) { Text("Hủy") } },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::cancelDeleteGoal
+                ) {
+                    Text("Hủy")
+                }
+            }
         )
     }
-    vm.depositIndex?.let { i ->
+
+    if (vm.goalDialogOpen) {
         AlertDialog(
-            onDismissRequest = { vm.closeDeposit() },
-            title = { Text("Nạp tiền: ${data.goals[i].name}") },
-            text = { AppField("Số tiền (đ)", vm.depositAmount, vm::onDepositAmount, keyboardType = KeyboardType.Number, placeholder = "500000") },
-            confirmButton = {
-                TextButton({ vm.saveDeposit() }) { Text("Nạp") }
+            onDismissRequest = vm::closeGoalDialog,
+            title = {
+                Text("Tạo mục tiêu tiết kiệm")
             },
-            dismissButton = { TextButton({ vm.closeDeposit() }) { Text("Hủy") } },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(
+                        rememberScrollState()
+                    ),
+                    verticalArrangement =
+                        Arrangement.spacedBy(12.dp)
+                ) {
+                    AppField(
+                        label = "Tên mục tiêu",
+                        value = vm.goalName,
+                        onChange = vm::onGoalName,
+                        placeholder = "Mua laptop",
+                        error = vm.goalNameError
+                    )
+
+                    AppField(
+                        label = "Số tiền mục tiêu (đ)",
+                        value = vm.goalTarget,
+                        onChange = vm::onGoalTarget,
+                        keyboardType = KeyboardType.Number,
+                        placeholder = "20000000",
+                        error = vm.goalTargetError
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { vm.saveGoal() }
+                ) {
+                    Text("Tạo")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::closeGoalDialog
+                ) {
+                    Text("Hủy")
+                }
+            }
         )
+    }
+
+    vm.depositIndex?.let {
+        val goal = vm.selectedGoal
+
+        if (goal != null) {
+            val selectedWallet = data.wallets.firstOrNull {
+                it.id == vm.depositWalletId
+            }
+            AlertDialog(
+                onDismissRequest = vm::closeDeposit,
+                title = {
+                    Text(
+                        if (vm.isWithdrawing)
+                            "Rút tiền: ${goal.name}"
+                        else
+                            "Nạp tiền: ${goal.name}"
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(
+                            rememberScrollState()
+                        ),
+                        verticalArrangement =
+                            Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            if (vm.isWithdrawing)
+                                "Có thể rút: ${goal.saved.vnd()}"
+                            else
+                                "Còn thiếu: ${goal.remaining.vnd()}",
+                            style = AppType.bodyBold
+                        )
+                        Text(
+                            if (vm.isWithdrawing)
+                                "Chọn ví nhận"
+                            else
+                                "Chọn ví nguồn",
+                            style = AppType.body
+                        )
+
+                        FlowRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+                            data.wallets.forEach { wallet ->
+                                AppChip(
+                                    wallet.name,
+                                    vm.depositWalletId == wallet.id
+                                ) {
+                                    vm.selectDepositWallet(wallet.id)
+                                }
+                            }
+                        }
+
+                        selectedWallet?.let { wallet ->
+                            Text(
+                                "Số dư: ${wallet.balance.vnd()}",
+                                style = AppType.body,
+                                color = c.textMuted
+                            )
+                        }
+
+                        AppField(
+                            label = "Số tiền (đ)",
+                            value = vm.depositAmount,
+                            onChange = vm::onDepositAmount,
+                            keyboardType = KeyboardType.Number,
+                            placeholder = "500000",
+                            error = vm.depositError
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { vm.saveDeposit() },
+                        enabled = selectedWallet != null
+                    ) {
+                        Text(
+                            if (vm.isWithdrawing) "Rút" else "Nạp"
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = vm::closeDeposit
+                    ) {
+                        Text("Hủy")
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -218,6 +607,10 @@ fun CategoriesScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { CategoriesViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    val monthData = remember(data, today) {
+        data.forMonth(today)
+    }
     val type = vm.type
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Danh mục", onBack = { nav.pop() })
@@ -226,7 +619,7 @@ fun CategoriesScreen() {
             AppCard(padding = 0.dp) {
                 val list = vm.categories
                 list.forEachIndexed { i, cat ->
-                    ListRow(cat.icon, cat.name, if (type == TxType.EXPENSE) "Đã chi ${data.spent(cat.id).vnd()} tháng này" else null, if (type == TxType.EXPENSE) Tone.Warning else Tone.Primary)
+                    ListRow(cat.icon, cat.name, if (type == TxType.EXPENSE) "Đã chi ${monthData.spent(cat.id).vnd()} tháng này" else null, if (type == TxType.EXPENSE) Tone.Warning else Tone.Primary)
                 }
             }
         }

@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.security.MessageDigest
 
 // Cột `pos` giữ nguyên thứ tự phần tử trong danh sách giao diện.
 
@@ -144,10 +145,34 @@ abstract class DataDatabase : RoomDatabase() {
 
     companion object {
         private val open = HashMap<String, DataDatabase>()
+
+        internal fun databaseName(uid: String): String {
+            require(uid.isNotBlank()) {
+                "Firebase UID không được để trống"
+            }
+
+            val bytes = MessageDigest
+                .getInstance("SHA-256")
+                .digest(uid.toByteArray(Charsets.UTF_8))
+
+            val hash = bytes.joinToString("") {
+                "%02x".format(it)
+            }
+
+            return "finance_uid_$hash.db"
+        }
+
         @Synchronized
-        fun forUser(context: Context, email: String): DataDatabase = open.getOrPut(email) {
-            val safe = email.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + email.lowercase().hashCode().toString(16)
-            Room.databaseBuilder(context.applicationContext, DataDatabase::class.java, "data_$safe.db").build()
+        fun forUser(context: Context, uid: String): DataDatabase {
+            return open.getOrPut(uid) {
+                val fileName = databaseName(uid)
+
+                Room.databaseBuilder(
+                    context.applicationContext,
+                    DataDatabase::class.java,
+                    fileName
+                ).build()
+            }
         }
     }
 }
