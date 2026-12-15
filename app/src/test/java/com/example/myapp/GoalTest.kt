@@ -10,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 
 class GoalTest {
-
     private val data = SampleData
 
     @Test
@@ -298,4 +297,102 @@ class GoalTest {
             restored.goals
         )
     }
+
+    @Test
+    fun withdrawGoalSuccessfully() {
+
+        val result = data.withdrawGoal(
+            0,
+            "cash",
+            500_000
+        )
+
+        assertEquals(
+            data.goals[0].saved - 500_000,
+            result.goals[0].saved
+        )
+
+        assertEquals(
+            data.totalBalance + 500_000,
+            result.totalBalance
+        )
+    }
+
+    @Test
+    fun withdrawKeepsTotalAssets() {
+
+        val result = data.withdrawGoal(
+            0,
+            "vcb",
+            1_000_000
+        )
+
+        assertEquals(
+            data.totalAssets,
+            result.totalAssets
+        )
+    }
+
+    @Test
+    fun withdrawDoesNotChangeReports() {
+
+        val result = data.withdrawGoal(
+            0,
+            "cash",
+            500_000
+        )
+
+        assertEquals(data.txns, result.txns)
+        assertEquals(data.totalIncome, result.totalIncome)
+        assertEquals(data.totalExpense, result.totalExpense)
+    }
+
+    @Test
+    fun withdrawAllSavings() {
+
+        val result = data.withdrawGoal(
+            0,
+            "cash",
+            data.goals[0].saved
+        )
+
+        assertEquals(0L, result.goals[0].saved)
+        assertEquals(0, result.goals[0].percentage)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectWithdrawExceedingSavings() {
+
+        data.withdrawGoal(
+            0,
+            "cash",
+            data.goals[0].saved + 1
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectZeroWithdraw() {
+        data.withdrawGoal(0, "cash", 0)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectNegativeWithdraw() {
+        data.withdrawGoal(0, "cash", -100_000)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectUnknownWithdrawWallet() {
+        data.withdrawGoal(0, "unknown", 100_000)
+    }
+
+    @Test
+    fun depositThenWithdrawRestoresData() {
+
+        val result = data
+            .deposit(0, "cash", 500_000)
+            .withdrawGoal(0, "cash", 500_000)
+
+        assertEquals(data, result)
+    }
+
 }

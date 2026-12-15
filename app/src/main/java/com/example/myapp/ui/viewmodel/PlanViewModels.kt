@@ -11,6 +11,7 @@ import com.example.myapp.data.TxType
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.BudgetStatus
+import com.example.myapp.data.Goal
 
 class PlanViewModel(
     private val finance: FinanceRepository
@@ -291,6 +292,14 @@ class PlanViewModel(
         }
     }
 
+    // true là rút tiền, false là nạp tiền
+    var isWithdrawing by mutableStateOf(false)
+        private set
+
+    // Mục tiêu được chọn khi mở hộp thoại
+    var selectedGoal by mutableStateOf<Goal?>(null)
+        private set
+
     var depositIndex by mutableStateOf<Int?>(null)
         private set
 
@@ -305,8 +314,13 @@ class PlanViewModel(
 
     // Mở hộp thoại nạp tiền
     fun openDeposit(index: Int) {
+        val goal = data.value.goals.getOrNull(index)
+            ?: return
 
-        if (index !in data.value.goals.indices) return
+        if (goal.isCompleted) return
+
+        selectedGoal = goal
+        isWithdrawing = false
 
         depositIndex = index
         depositAmount = ""
@@ -319,9 +333,28 @@ class PlanViewModel(
     // Đóng hộp thoại
     fun closeDeposit() {
         depositIndex = null
+        selectedGoal = null
         depositAmount = ""
         depositWalletId = ""
         depositError = null
+        isWithdrawing = false
+    }
+
+    fun openWithdraw(index: Int) {
+        val goal = data.value.goals.getOrNull(index)
+            ?: return
+
+        if (goal.saved <= 0L) return
+
+        selectedGoal = goal
+        isWithdrawing = true
+
+        depositIndex = index
+        depositAmount = ""
+        depositError = null
+
+        depositWalletId =
+            data.value.wallets.firstOrNull()?.id ?: ""
     }
 
     // Chọn ví nguồn
@@ -338,7 +371,6 @@ class PlanViewModel(
 
     // Xác nhận nạp tiền
     fun saveDeposit(): Boolean {
-
         val index = depositIndex ?: return false
 
         if (depositWalletId.isBlank()) {
@@ -369,26 +401,37 @@ class PlanViewModel(
         }
 
         val walletId = depositWalletId
+        val withdrawing = isWithdrawing
+        val expectedGoal = selectedGoal ?: return false
 
         return try {
-
             finance.update { current ->
+                require(
+                    current.goals.getOrNull(index) === expectedGoal
+                ) {
+                    "Mục tiêu đã thay đổi, vui lòng mở lại"
+                }
 
-                current.deposit(
-                    goalIndex = index,
-                    walletId = walletId,
-                    amount = amount
-                )
+                if (withdrawing) {
+                    current.withdrawGoal(
+                        goalIndex = index,
+                        walletId = walletId,
+                        amount = amount
+                    )
+                } else {
+                    current.deposit(
+                        goalIndex = index,
+                        walletId = walletId,
+                        amount = amount
+                    )
+                }
             }
-
             closeDeposit()
 
             true
-
         } catch (e: IllegalArgumentException) {
-
             depositError = e.message
-                ?: "Không thể nạp tiền"
+                ?: "Không thể thực hiện giao dịch"
 
             false
         }

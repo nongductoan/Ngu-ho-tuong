@@ -178,7 +178,6 @@ fun PlanScreen() {
                             }
                             Spacer(Modifier.height(12.dp))
                             if (g.isCompleted) {
-
                                 Text(
                                     "Đã hoàn thành mục tiêu",
                                     style = AppType.bodyBold,
@@ -186,7 +185,6 @@ fun PlanScreen() {
                                 )
 
                             } else {
-
                                 Text(
                                     "Còn thiếu: ${g.remaining.vnd()}",
                                     style = AppType.body,
@@ -201,6 +199,16 @@ fun PlanScreen() {
                                     Modifier.fillMaxWidth(),
                                     icon = Icons.Rounded.Add,
                                     fill = true
+                                )
+                            }
+                            if (g.saved > 0L) {
+                                Spacer(Modifier.height(8.dp))
+
+                                SmallButton(
+                                    "Rút tiền",
+                                    { vm.openWithdraw(i) },
+                                    Modifier.fillMaxWidth(),
+                                    fill = false
                                 )
                             }
                         }
@@ -396,8 +404,8 @@ fun PlanScreen() {
         )
     }
 
-    vm.depositIndex?.let { i ->
-        val goal = data.goals.getOrNull(i)
+    vm.depositIndex?.let {
+        val goal = vm.selectedGoal
 
         if (goal != null) {
             val selectedWallet = data.wallets.firstOrNull {
@@ -406,7 +414,12 @@ fun PlanScreen() {
             AlertDialog(
                 onDismissRequest = vm::closeDeposit,
                 title = {
-                    Text("Nạp tiền: ${goal.name}")
+                    Text(
+                        if (vm.isWithdrawing)
+                            "Rút tiền: ${goal.name}"
+                        else
+                            "Nạp tiền: ${goal.name}"
+                    )
                 },
                 text = {
                     Column(
@@ -417,11 +430,17 @@ fun PlanScreen() {
                             Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            "Còn thiếu: ${goal.remaining.vnd()}",
+                            if (vm.isWithdrawing)
+                                "Có thể rút: ${goal.saved.vnd()}"
+                            else
+                                "Còn thiếu: ${goal.remaining.vnd()}",
                             style = AppType.bodyBold
                         )
                         Text(
-                            "Chọn ví nguồn",
+                            if (vm.isWithdrawing)
+                                "Chọn ví nhận"
+                            else
+                                "Chọn ví nguồn",
                             style = AppType.body
                         )
 
@@ -462,7 +481,9 @@ fun PlanScreen() {
                         onClick = { vm.saveDeposit() },
                         enabled = selectedWallet != null
                     ) {
-                        Text("Nạp")
+                        Text(
+                            if (vm.isWithdrawing) "Rút" else "Nạp"
+                        )
                     }
                 },
                 dismissButton = {

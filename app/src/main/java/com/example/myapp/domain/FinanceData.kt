@@ -431,6 +431,63 @@ data class FinanceData(
         )
     }
 
+    fun withdrawGoal(
+        goalIndex: Int,
+        walletId: String,
+        amount: Long
+    ): FinanceData {
+
+        require(amount > 0L) {
+            "Số tiền phải lớn hơn 0"
+        }
+
+        require(goalIndex in goals.indices) {
+            "Mục tiêu tiết kiệm không tồn tại"
+        }
+
+        val goal = goals[goalIndex]
+
+        val wallet = requireNotNull(
+            wallets.firstOrNull { it.id == walletId }
+        ) {
+            "Ví nhận tiền không tồn tại"
+        }
+
+        require(goal.saved >= amount) {
+            "Số tiền tiết kiệm không đủ"
+        }
+
+        require(wallet.balance <= Long.MAX_VALUE - amount) {
+            "Số dư ví vượt giới hạn cho phép"
+        }
+
+        // Cộng tiền vào ví nhận
+        val updatedWallets = wallets.adjust(
+            walletId,
+            amount
+        )
+
+        // Trừ tiền từ mục tiêu
+        val updatedGoals = goals.mapIndexed { index, currentGoal ->
+
+            if (index == goalIndex) {
+
+                currentGoal.copy(
+                    saved = currentGoal.saved - amount
+                )
+
+            } else {
+
+                currentGoal
+            }
+        }
+
+        return copy(
+            wallets = updatedWallets,
+            goals = updatedGoals
+        )
+    }
+
     fun addGroup(group: Group) = copy(groups = groups + group)
 
     private fun updateGroup(id: String, change: (Group) -> Group) = copy(groups = groups.map { if (it.id == id) change(it) else it })

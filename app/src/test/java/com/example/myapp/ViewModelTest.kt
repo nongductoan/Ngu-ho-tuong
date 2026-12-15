@@ -479,4 +479,35 @@ class ViewModelTest {
         assertEquals(SampleData, repo.data.value)
     }
 
+    @Test
+    fun withdrawThroughViewModel() {
+
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        val before = repo.data.value
+
+        vm.openWithdraw(0)
+        vm.selectDepositWallet("vcb")
+        vm.onDepositAmount("500000")
+
+        assertTrue(vm.isWithdrawing)
+        assertTrue(vm.saveDeposit())
+
+        val after = repo.data.value
+
+        assertEquals(
+            before.goals[0].saved - 500_000,
+            after.goals[0].saved
+        )
+
+        assertEquals(
+            before.totalAssets,
+            after.totalAssets
+        )
+
+        assertNull(vm.depositIndex)
+        assertFalse(vm.isWithdrawing)
+    }
+
 }
