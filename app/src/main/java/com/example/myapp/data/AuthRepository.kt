@@ -57,7 +57,7 @@ class FirebaseAuthRepository(private val finance: FinanceRepository) : AuthRepos
     private suspend fun startSession(user: FirebaseUser) {
         val account = user.toSession()
 
-        finance.openUser(account.email)
+        finance.openUser(account)
 
         state.value = account
     }

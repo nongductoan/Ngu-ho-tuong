@@ -22,10 +22,10 @@ interface FinanceRepository {
     val data: StateFlow<FinanceData>
     fun update(change: (FinanceData) -> FinanceData)
 
-    /** Nạp dữ liệu của [email] và ghi lại mọi thay đổi vào database riêng của người đó. */
-    suspend fun openUser(email: String)
+    /** Nạp dữ liệu tài chính theo Firebase UID. */
+    suspend fun openUser(session: Session)
 
-    /** Ngừng ghi và đưa về dữ liệu mẫu để không lộ dữ liệu của người trước. */
+    /** Lưu dữ liệu còn lại và giải phóng phiên hiện tại. */
     suspend fun closeUser()
 }
 
@@ -85,15 +85,18 @@ class RoomFinanceRepository(private val context: Context) : FinanceRepository {
         lastSaved = snapshot
     }
 
-    override suspend fun openUser(
-        email: String
-    ) = withContext(Dispatchers.IO) {
+    override suspend fun openUser(session: Session) = withContext(Dispatchers.IO) {
+        require(session.uid.isNotBlank()) {
+            "Firebase UID không hợp lệ"
+        }
 
         dbMutex.withLock {
+            // Lưu dữ liệu và đóng phiên trước
             flushAndClear()
 
+            // Mở database theo UID
             val dao = DataDatabase
-                .forUser(context, email)
+                .forUser(context, session.uid)
                 .dao()
 
             val saved = dao.load()

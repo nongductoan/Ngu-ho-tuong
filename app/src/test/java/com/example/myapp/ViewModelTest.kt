@@ -5,6 +5,7 @@ import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.SampleData
 import com.example.myapp.data.Session
 import com.example.myapp.data.TxType
+import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.LoginViewModel
@@ -26,7 +27,7 @@ import org.junit.Test
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
     override fun update(change: (FinanceData) -> FinanceData) = data.update(change)
-    override suspend fun openUser(email: String) = Unit
+    override suspend fun openUser(session: Session) = Unit
     override suspend fun closeUser() = Unit
 }
 
@@ -140,5 +141,31 @@ class ViewModelTest {
 
         assertTrue(vm.save())
         assertEquals(1000000L, repo.data.value.totalBalance)
+    }
+
+    @Test
+    fun sameUidUsesSameDatabase() {
+
+        val uid = "firebase_uid_001"
+
+        val db1 = DataDatabase.databaseName(uid)
+        val db2 = DataDatabase.databaseName(uid)
+
+        assertEquals(db1, db2)
+    }
+
+    @Test
+    fun differentUidUsesDifferentDatabase() {
+
+        val db1 = DataDatabase.databaseName("user_A")
+        val db2 = DataDatabase.databaseName("user_B")
+
+        assertFalse(db1 == db2)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun emptyUidIsRejected() {
+
+        DataDatabase.databaseName("")
     }
 }
