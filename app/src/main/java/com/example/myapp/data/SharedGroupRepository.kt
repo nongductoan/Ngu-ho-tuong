@@ -27,5 +27,11 @@ sealed interface SharedGroupsState {
 // Giao diện truy cập dữ liệu nhóm trực tuyến
 interface SharedGroupRepository {
 
+    // Theo dõi danh sách nhóm của người dùng
     fun observeMyGroups(): Flow<SharedGroupsState>
+
+    // Tạo nhóm trực tuyến
+    suspend fun createGroup(
+        name: String
+    ): String?
 }
