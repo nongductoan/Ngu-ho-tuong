@@ -25,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import com.example.myapp.domain.ReportPeriod
 import com.example.myapp.ui.viewmodel.ReportViewModel
+import com.example.myapp.ui.viewmodel.PlanViewModel
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
@@ -253,5 +254,117 @@ class ViewModelTest {
         assertEquals(6830000L, report.totalExpense)
 
         assertEquals(5170000L, report.netIncome)
+    }
+
+    @Test
+    fun addBudgetThroughViewModel() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        vm.openAddBudget()
+        vm.selectBudgetCategory("health")
+        vm.onBudgetLimit("1000000")
+
+        assertTrue(vm.saveBudget())
+
+        val budget = repo.data.value.budgets.first {
+            it.categoryId == "health"
+        }
+
+        assertEquals(1_000_000L, budget.limit)
+        assertFalse(vm.budgetDialogOpen)
+    }
+
+    @Test
+    fun rejectInvalidBudgetLimit() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        vm.openAddBudget()
+
+        for (input in listOf("", "0", "-100", "abc", "1234567890123")) {
+            vm.onBudgetLimit(input)
+
+            assertFalse(vm.saveBudget())
+            assertTrue(vm.budgetError != null)
+            assertTrue(vm.budgetDialogOpen)
+            assertEquals(SampleData, repo.data.value)
+        }
+    }
+
+    @Test
+    fun editBudgetThroughViewModel() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        val budget = repo.data.value
+            .budgetStatuses()
+            .first { it.category.id == "food" }
+
+        vm.openEditBudget(budget)
+
+        assertEquals("3000000", vm.budgetLimit)
+
+        vm.onBudgetLimit("5000000")
+
+        assertTrue(vm.saveBudget())
+
+        val updated = repo.data.value.budgets.first {
+            it.categoryId == "food"
+        }
+
+        assertEquals(5_000_000L, updated.limit)
+
+        assertEquals(
+            SampleData.budgets.size,
+            repo.data.value.budgets.size
+        )
+    }
+
+    @Test
+    fun cancelDeleteBudgetKeepsData() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        val budget = repo.data.value
+            .budgetStatuses()
+            .first()
+
+        vm.requestDeleteBudget(budget)
+        vm.cancelDeleteBudget()
+
+        assertNull(vm.deletingBudget)
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun confirmDeleteBudgetKeepsTransactions() {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo)
+
+        val budget = repo.data.value
+            .budgetStatuses()
+            .first()
+
+        vm.requestDeleteBudget(budget)
+        vm.confirmDeleteBudget()
+
+        assertNull(vm.deletingBudget)
+
+        assertTrue(
+            repo.data.value.budgets.none {
+                it.categoryId == budget.category.id
+            }
+        )
+
+        assertEquals(
+            SampleData.txns,
+            repo.data.value.txns
+        )
+
+        assertEquals(
+            SampleData.wallets,
+            repo.data.value.wallets
+        )
     }
 }

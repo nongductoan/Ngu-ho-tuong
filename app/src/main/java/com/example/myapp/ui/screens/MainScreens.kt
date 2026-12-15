@@ -108,6 +108,7 @@ import com.example.myapp.ui.rememberToday
 import androidx.compose.runtime.remember
 import com.example.myapp.domain.ReportPeriod
 import kotlin.math.abs
+import com.example.myapp.domain.BudgetLevel
 
 private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -321,12 +322,32 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, on
 fun BudgetRow(budget: BudgetStatus) {
     val c = AppTheme.colors
     val (cat, limit, used) = budget
-    val ratio = used.toFloat() / limit
-    val pct = (ratio * 100).toInt()
-    val (tone, statusColor, status) = when {
-        used > limit -> Triple(Tone.Expense, c.expense, "Vượt ${(used - limit).vnd()}")
-        ratio >= 0.8f -> Triple(Tone.Warning, c.warningBar, "Đã dùng $pct%")
-        else -> Triple(Tone.Info, c.textMuted, "Còn ${(limit - used).vnd()}")
+    val ratio = budget.ratio
+
+    val (tone, statusColor, status) = when (budget.level) {
+        BudgetLevel.NORMAL -> Triple(
+            Tone.Info,
+            c.textMuted,
+            "Còn ${budget.remaining.vnd()}"
+        )
+
+        BudgetLevel.WARNING -> Triple(
+            Tone.Warning,
+            c.warningBar,
+            "Đã dùng ${budget.percentage}%"
+        )
+
+        BudgetLevel.REACHED -> Triple(
+            Tone.Warning,
+            c.warningBar,
+            "Đã hết hạn mức"
+        )
+
+        BudgetLevel.EXCEEDED -> Triple(
+            Tone.Expense,
+            c.expense,
+            "Vượt ${budget.exceededAmount.vnd()}"
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

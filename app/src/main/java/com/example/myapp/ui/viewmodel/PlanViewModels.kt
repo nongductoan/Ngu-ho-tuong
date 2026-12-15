@@ -10,43 +10,206 @@ import com.example.myapp.data.SettingsRepository
 import com.example.myapp.data.TxType
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.BudgetStatus
 
-class PlanViewModel(private val finance: FinanceRepository) : ViewModel() {
+class PlanViewModel(
+    private val finance: FinanceRepository
+) : ViewModel() {
     val data = finance.data
     var segment by mutableIntStateOf(0)
 
-    var addingBudget by mutableStateOf(false)
-    var budgetCategory by mutableStateOf("health")
+    // ================= NGÂN SÁCH =================
+
+    var budgetDialogOpen by mutableStateOf(false)
+        private set
+
+    var editingBudget by mutableStateOf<BudgetStatus?>(null)
+        private set
+
+    var deletingBudget by mutableStateOf<BudgetStatus?>(null)
+        private set
+
+    var budgetCategory by mutableStateOf("")
+        private set
+
     var budgetLimit by mutableStateOf("")
         private set
 
+    var budgetError by mutableStateOf<String?>(null)
+        private set
+
+    // Danh mục chi tiêu chưa có ngân sách
+    fun freeCategories(d: FinanceData) =
+        Catalog.categories.filter { category ->
+            category.type == TxType.EXPENSE &&
+                    d.budgets.none {
+                        it.categoryId == category.id
+                    }
+        }
+
+    // Mở form thêm ngân sách
+    fun openAddBudget() {
+        val firstCategory =
+            freeCategories(data.value).firstOrNull() ?: return
+
+        editingBudget = null
+        budgetCategory = firstCategory.id
+        budgetLimit = ""
+        budgetError = null
+        budgetDialogOpen = true
+    }
+
+    // Mở form sửa ngân sách
+    fun openEditBudget(budget: BudgetStatus) {
+        editingBudget = budget
+        budgetCategory = budget.category.id
+        budgetLimit = budget.limit.toString()
+        budgetError = null
+        budgetDialogOpen = true
+    }
+
+    // Đóng form và xóa dữ liệu tạm
+    fun closeBudgetDialog() {
+        budgetDialogOpen = false
+        editingBudget = null
+        budgetCategory = ""
+        budgetLimit = ""
+        budgetError = null
+    }
+
+    // Chọn danh mục
+    fun selectBudgetCategory(categoryId: String) {
+        if (editingBudget != null) return
+
+        budgetCategory = categoryId
+        budgetError = null
+    }
+
+    // Nhập hạn mức
+    fun onBudgetLimit(value: String) {
+        budgetLimit = value
+        budgetError = null
+    }
+
+    // Lưu ngân sách
+    fun saveBudget(): Boolean {
+
+        if (!budgetDialogOpen) return false
+
+        if (budgetCategory.isBlank()) {
+            budgetError = "Vui lòng chọn danh mục"
+            return false
+        }
+
+        if (budgetLimit.isBlank()) {
+            budgetError = "Vui lòng nhập hạn mức"
+            return false
+        }
+
+        if (budgetLimit.any { it !in '0'..'9' }) {
+            budgetError = "Hạn mức chỉ được chứa chữ số"
+            return false
+        }
+
+        if (budgetLimit.length > 12) {
+            budgetError = "Hạn mức tối đa 12 chữ số"
+            return false
+        }
+
+        val limit = budgetLimit.toLongOrNull()
+
+        if (limit == null || limit <= 0L) {
+            budgetError = "Hạn mức phải lớn hơn 0"
+            return false
+        }
+
+        val editing = editingBudget
+        val categoryId = budgetCategory
+
+        return try {
+
+            finance.update { current ->
+
+                if (editing == null) {
+
+                    current.addBudget(
+                        categoryId,
+                        limit
+                    )
+
+                } else {
+
+                    current.updateBudget(
+                        editing.category.id,
+                        limit
+                    )
+                }
+            }
+
+            closeBudgetDialog()
+            true
+
+        } catch (e: IllegalArgumentException) {
+
+            budgetError = e.message
+                ?: "Không thể lưu ngân sách"
+
+            false
+        }
+    }
+
+    // Yêu cầu xác nhận xóa
+    fun requestDeleteBudget(budget: BudgetStatus) {
+        deletingBudget = budget
+    }
+
+    // Hủy xóa
+    fun cancelDeleteBudget() {
+        deletingBudget = null
+    }
+
+    // Xác nhận xóa
+    fun confirmDeleteBudget() {
+        val budget = deletingBudget ?: return
+
+        finance.update {
+            it.deleteBudget(budget.category.id)
+        }
+
+        deletingBudget = null
+    }
+
+    // ================= MỤC TIÊU TIẾT KIỆM =================
+
     var depositIndex by mutableStateOf<Int?>(null)
         private set
+
     var depositAmount by mutableStateOf("")
         private set
 
-    fun freeCategories(d: FinanceData) =
-        Catalog.categories.filter { it.type == TxType.EXPENSE && d.budgets.none { b -> b.categoryId == it.id } }
-
-    fun onBudgetLimit(value: String) { budgetLimit = digits(value) }
-
-    fun saveBudget() {
-        val limit = budgetLimit.toLongOrNull() ?: 0L
-        if (limit <= 0 || freeCategories(data.value).none { it.id == budgetCategory }) return
-        finance.update { it.addBudget(budgetCategory, limit) }
-        budgetLimit = ""
-        addingBudget = false
+    fun openDeposit(index: Int) {
+        depositAmount = ""
+        depositIndex = index
     }
 
-    fun openDeposit(index: Int) { depositAmount = ""; depositIndex = index }
-    fun closeDeposit() { depositIndex = null }
-    fun onDepositAmount(value: String) { depositAmount = digits(value) }
+    fun closeDeposit() {
+        depositIndex = null
+    }
+
+    fun onDepositAmount(value: String) {
+        depositAmount = digits(value)
+    }
 
     fun saveDeposit() {
         val index = depositIndex ?: return
         val value = depositAmount.toLongOrNull() ?: 0L
+
         if (value <= 0) return
-        finance.update { it.deposit(index, value) }
+
+        finance.update {
+            it.deposit(index, value)
+        }
+
         depositIndex = null
     }
 }
