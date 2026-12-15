@@ -76,4 +76,70 @@ class ViewModelTest {
         assertNull(vm.passwordError)
         assertTrue(done)
     }
+
+    @Test
+    fun rejectExpenseWhenBalanceInsufficient() {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+
+        vm.walletId = "cash"
+        vm.onAmount("999999999")
+
+        assertFalse(vm.save())
+        assertEquals("Số dư ví không đủ", vm.amountError)
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun rejectTransferToSameWallet() {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.TRANSFER)
+
+        vm.walletId = "cash"
+        vm.toWalletId = "cash"
+        vm.onAmount("10000")
+
+        assertFalse(vm.save())
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun rejectTransferToMissingWallet() {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.TRANSFER)
+
+        vm.walletId = "cash"
+        vm.toWalletId = "unknown"
+        vm.onAmount("10000")
+
+        assertFalse(vm.save())
+        assertEquals(SampleData, repo.data.value)
+    }
+
+    @Test
+    fun newAccountStartsWithZeroBalance() {
+        val data = com.example.myapp.data.createInitialData()
+
+        assertEquals(0L, data.totalBalance)
+        assertEquals(1, data.wallets.size)
+        assertTrue(data.txns.isEmpty())
+        assertTrue(data.groups.isEmpty())
+        assertTrue(data.budgets.isEmpty())
+        assertTrue(data.goals.isEmpty())
+    }
+
+    @Test
+    fun newAccountCanReceiveIncome() {
+        val repo = FakeFinance()
+
+        repo.data.value =
+            com.example.myapp.data.createInitialData()
+
+        val vm = AddTxnViewModel(repo, TxType.INCOME)
+
+        vm.onAmount("1000000")
+
+        assertTrue(vm.save())
+        assertEquals(1000000L, repo.data.value.totalBalance)
+    }
 }
