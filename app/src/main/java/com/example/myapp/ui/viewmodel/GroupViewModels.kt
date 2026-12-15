@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.example.myapp.data.ExpenseBook
+import com.example.myapp.data.OnlineExpense
+import com.example.myapp.data.OnlineExpenseRepository
 
 class GroupsViewModel(
     finance: FinanceRepository,
@@ -621,6 +624,118 @@ class OnlineGroupDetailViewModel(
     fun retry() {
         refresh.update {
             it + 1
+        }
+    }
+}
+
+class OnlineExpenseViewModel(
+    private val id: String,
+    private val repo: OnlineExpenseRepository,
+    private val auth: AuthRepository
+
+) : ViewModel() {
+    private val refresh = MutableStateFlow(0)
+
+    var draft by mutableStateOf<OnlineExpense?>(null)
+        private set
+
+    var busy by mutableStateOf(false)
+        private set
+
+    var message by mutableStateOf("")
+        private set
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val book = auth.session.flatMapLatest { session ->
+        val uid = session?.uid
+        if (uid.isNullOrBlank()) {
+            flowOf(ExpenseBook())
+        } else {
+            refresh.flatMapLatest {
+                repo.observe(id, uid)
+                    .onStart {
+                        emit(ExpenseBook())
+                    }
+                    .catch {
+                        emit(
+                            ExpenseBook(
+                                error = "Không tải được khoản chi. Kiểm tra mạng và Rules."
+                            )
+                        )
+                    }
+            }
+        }
+    }
+
+    fun retry() {
+        refresh.update {
+            it + 1
+        }
+    }
+
+    fun edit(row: OnlineExpense?) {
+        if (busy) return
+        message = ""
+        draft = row
+    }
+
+    private fun submit(
+        uid: String,
+        action: suspend () -> String
+    ) {
+        if (busy || auth.session.value?.uid != uid) {
+            return
+        }
+        busy = true
+        message = ""
+        viewModelScope.launch {
+            try {
+                message = action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                message = e.message.orEmpty()
+            } catch (e: Exception) {
+                message = "Chưa xác nhận được. Kiểm tra kết nối và danh sách trước khi thử lại."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun rename(
+        uid: String,
+        name: String
+    ) = submit(uid) {
+        repo.rename(
+            id,
+            uid,
+            name
+        )
+
+        "Đã lưu tên trong nhóm."
+    }
+
+    fun save(
+        group: SharedGroup,
+        uid: String
+    ) {
+        val row = draft ?: return
+
+        submit(uid) {
+            require(group.id == id) {
+                "Sai nhóm"
+            }
+
+            repo.add(
+                group,
+                uid,
+                row
+            )
+
+            draft = null
+
+            "Đã lưu khoản chi."
         }
     }
 
