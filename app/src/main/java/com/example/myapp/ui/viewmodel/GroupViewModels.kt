@@ -14,6 +14,10 @@ import java.util.UUID
 import androidx.lifecycle.viewModelScope
 import com.example.myapp.data.SharedGroupRepository
 import kotlinx.coroutines.launch
+import com.example.myapp.data.GroupInvite
+import com.example.myapp.data.GroupInviteRepository
+import com.example.myapp.data.InviteCode
+import kotlinx.coroutines.CancellationException
 
 class GroupsViewModel(
     finance: FinanceRepository,
@@ -405,41 +409,95 @@ class AddGroupViewModel(
     }
 }
 
-class JoinGroupViewModel : ViewModel() {
+class JoinGroupViewModel(
+    private val invites: GroupInviteRepository
+) : ViewModel() {
+
+    val inbox = invites.observeInbox()
+
     var code by mutableStateOf("")
         private set
 
     var codeError by mutableStateOf<String?>(null)
         private set
 
+    var message by mutableStateOf<String?>(null)
+        private set
+
+    var busy by mutableStateOf(false)
+        private set
+
+    var sent by mutableStateOf(false)
+        private set
+
     fun onCode(value: String) {
+        if (busy || sent) return
         code = value.trim().uppercase()
         codeError = null
+        message = null
     }
 
     fun validateCode(): Boolean {
-        codeError = when {
-
-            code.isBlank() ->
-                "Vui lòng nhập mã mời"
-
-            code.length != 6 ->
-                "Mã mời phải gồm 6 ký tự"
-
-            !code.matches(Regex("[A-Z0-9]{6}")) ->
-                "Mã mời chỉ chứa chữ cái và chữ số"
-
-            else -> null
+        codeError = if (InviteCode.valid(code)) {
+            null
+        } else {
+            "Nhập 6 chữ cái hoặc chữ số"
         }
-
         return codeError == null
     }
 
-    fun join(): Boolean {
-        if (!validateCode()) return false
+    private fun submit(
+        action: suspend () -> String
+    ) {
+        if (busy) return
+        busy = true
+        message = null
+        viewModelScope.launch {
+            try {
+                message = action()
 
-        codeError = "Chức năng nhóm trực tuyến đang được phát triển"
+            } catch (e: CancellationException) {
+                throw e
 
-        return false
+            } catch (e: IllegalArgumentException) {
+                message = e.message
+
+            } catch (e: Exception) {
+                message = "Chưa thực hiện được. Kiểm tra mạng, mã mời, thời hạn và quyền truy cập."
+
+            } finally {
+                busy = false
+            }
+        }
     }
+    fun issue(groupId: String) = submit {
+        invites.issue(groupId)
+
+        "Đã tạo mã. Mỗi mã dùng cho một người trong 10 phút."
+    }
+
+    fun requestJoin() {
+        if (sent || busy || !validateCode()) return
+        val input = code
+        submit {
+            invites.request(input)
+            sent = true
+
+            "Đã gửi yêu cầu. Nhóm sẽ xuất hiện sau khi chủ nhóm duyệt."
+        }
+    }
+
+    fun decide(
+        invite: GroupInvite,
+        approve: Boolean
+    ) = submit {
+        invites.decide(invite, approve)
+
+        if (approve) {
+            "Đã thêm thành viên."
+        } else {
+            "Đã hủy mã."
+        }
+    }
+
 }

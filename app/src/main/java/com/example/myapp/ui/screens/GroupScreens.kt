@@ -68,6 +68,9 @@ import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
+import com.example.myapp.data.GroupInvite
+import com.example.myapp.data.InviteInbox
+import androidx.compose.foundation.text.selection.SelectionContainer
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
 
@@ -84,18 +87,32 @@ private fun MemberAvatar(name: String, index: Int) {
 @Composable
 fun GroupsScreen() {
     val c = AppTheme.colors
+
     val nav = LocalNav.current
+
     val vm = appViewModel {
         GroupsViewModel(
             finance,
             sharedGroups
         )
     }
+
     val data by vm.data.collectAsStateWithLifecycle()
+
     val onlineState by vm.onlineGroups
         .collectAsStateWithLifecycle(
             initialValue = SharedGroupsState.Loading
         )
+
+    val inviteVm = appViewModel {
+        JoinGroupViewModel(groupInvites)
+    }
+
+    val inbox by inviteVm.inbox
+        .collectAsStateWithLifecycle(
+            initialValue = InviteInbox()
+        )
+
     val validGroups = data.groups.filter {
         it.dataError() == null
     }
@@ -114,6 +131,28 @@ fun GroupsScreen() {
                 onClick = vm::openOnlineGroupDialog,
                 style = BtnStyle.Secondary
             )
+
+            AppButton(
+                text = "Tham gia bằng mã mời",
+                onClick = {
+                    nav.push(Route.JoinGroup)
+                },
+                style = BtnStyle.Secondary
+            )
+
+            inbox.error?.let {
+                Text(
+                    text = it,
+                    color = c.expense
+                )
+            }
+
+            inviteVm.message?.let {
+                Text(
+                    text = it,
+                    color = c.text
+                )
+            }
 
             when (val state = onlineState) {
                 SharedGroupsState.SignedOut -> {
@@ -167,6 +206,14 @@ fun GroupsScreen() {
                                 style = AppType.body,
                                 color = c.textMuted
                             )
+
+                            if (group.isOwner(inbox.uid)) {
+                                InviteActions(
+                                    groupId = group.id,
+                                    items = inbox.invites,
+                                    vm = inviteVm
+                                )
+                            }
                         }
                     }
                 }
@@ -603,17 +650,164 @@ fun AddGroupScreen() {
 @Composable
 fun JoinGroupScreen() {
     val c = AppTheme.colors
+
     val nav = LocalNav.current
-    val vm = appViewModel { JoinGroupViewModel() }
-    Column(Modifier.fillMaxSize().background(c.surface)) {
-        TopBar("Tham gia nhóm", onBack = { nav.pop() })
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Nhập mã mời gồm 6 ký tự do chủ nhóm chia sẻ.", style = AppType.body, color = c.textMuted)
-            AppField("Mã mời", vm.code, vm::onCode, placeholder = "DALAT1",
-                error = vm.codeError)
+
+    val vm = appViewModel {
+        JoinGroupViewModel(groupInvites)
+    }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(c.surface)
+    ) {
+        TopBar(
+            "Tham gia nhóm",
+            onBack = { nav.pop() }
+        )
+
+        Column(
+            Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+
+            if (!vm.sent) {
+
+                Text(
+                    "Gửi yêu cầu trong 10 phút kể từ khi chủ nhóm tạo mã. Chủ nhóm sẽ thấy tên và UID của bạn.",
+                    color = c.text
+                )
+
+                AppField(
+                    "Mã mời",
+                    vm.code,
+                    vm::onCode,
+                    placeholder = "DALA72",
+                    error = vm.codeError
+                )
+
+                AppButton(
+                    "Gửi yêu cầu",
+                    vm::requestJoin,
+                    enabled = !vm.busy
+                )
+            }
+
+            vm.message?.let {
+                Text(
+                    it,
+                    color = if (vm.sent) {
+                        c.primary
+                    } else {
+                        c.expense
+                    }
+                )
+            }
+
+            if (vm.sent) {
+                val info by vm.inbox
+                    .collectAsStateWithLifecycle(
+                        initialValue = InviteInbox()
+                    )
+
+                if (info.uid.isNotBlank()) {
+                    SelectionContainer {
+                        Text(
+                            "UID của bạn: ${info.uid}\nGửi UID cho chủ nhóm qua kênh riêng để đối chiếu.",
+                            color = c.text
+                        )
+                    }
+                }
+
+                AppButton(
+                    "Về danh sách nhóm",
+                    { nav.pop() }
+                )
+            }
         }
-        Column(Modifier.padding(20.dp)) {
-            AppButton("Tham gia", { if (vm.join()) nav.pop() })
+    }
+}
+
+@Composable
+private fun InviteActions(
+    groupId: String,
+    items: List<GroupInvite>,
+    vm: JoinGroupViewModel
+) {
+    val c = AppTheme.colors
+
+    TextButton(
+        onClick = {
+            vm.issue(groupId)
+        },
+        enabled = !vm.busy
+    ) {
+        Text("Tạo mã mời")
+    }
+
+    items.filter {
+        it.groupId == groupId
+    }.forEach { invite ->
+        val expires = java.text.SimpleDateFormat(
+            "dd/MM HH:mm:ss",
+            java.util.Locale.getDefault()
+        ).format(
+            java.util.Date(
+                invite.createdAt.toDate().time + 600_000L
+            )
+        )
+
+        Text(
+            "Mã ${invite.code} · Hết hạn $expires",
+            color = c.text
+        )
+
+        if (invite.requesterUid != null) {
+            Text(
+                "${invite.requesterName} xin vào nhóm",
+                style = AppType.bodyBold,
+                color = c.text
+            )
+
+            Text(
+                "UID: ${invite.requesterUid}",
+                style = AppType.caption,
+                color = c.textMuted
+            )
+
+            Text(
+                "Xác nhận đúng người trước khi duyệt. Tên hiển thị có thể trùng.",
+                color = c.textMuted
+            )
+        }
+
+        Row {
+            if (invite.requesterUid != null) {
+                TextButton(
+                    onClick = {
+                        vm.decide(invite, true)
+                    },
+                    enabled = !vm.busy
+                ) { Text("Duyệt") }
+            }
+
+            TextButton(
+                onClick = {
+                    vm.decide(invite, false)
+                },
+                enabled = !vm.busy
+            ) {
+
+                Text(
+                    if (invite.requesterUid == null) {
+                        "Hủy mã"
+                    } else {
+                        "Từ chối"
+                    },
+                    color = c.expense
+                )
+            }
         }
     }
 }

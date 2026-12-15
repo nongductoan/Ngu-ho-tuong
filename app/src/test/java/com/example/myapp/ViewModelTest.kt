@@ -35,12 +35,53 @@ import com.example.myapp.data.SharedGroupRepository
 import com.example.myapp.data.SharedGroupsState
 import com.example.myapp.ui.viewmodel.GroupsViewModel
 import kotlinx.coroutines.flow.flowOf
+import com.example.myapp.data.GroupInvite
+import com.example.myapp.data.GroupInviteRepository
+import com.example.myapp.data.InviteCode
+import com.example.myapp.data.InviteInbox
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
     override fun update(change: (FinanceData) -> FinanceData) = data.update(change)
     override suspend fun openUser(session: Session) = Unit
     override suspend fun closeUser() = Unit
+}
+
+private class FakeInvites : GroupInviteRepository {
+    var requests = 0
+
+    var lastCode = ""
+
+    var reject = false
+
+    var gate:
+            kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override fun observeInbox() =
+        flowOf(InviteInbox("owner"))
+
+    override suspend fun issue(
+        groupId: String
+    ) = "ABC123"
+
+    override suspend fun request(
+        code: String
+    ) {
+        requests++
+
+        lastCode = code
+
+        gate?.await()
+
+        require(!reject) {
+            "Mã đã dùng"
+        }
+    }
+
+    override suspend fun decide(
+        invite: GroupInvite,
+        approve: Boolean
+    ) = Unit
 }
 
 private class FakeAuth : AuthRepository {
@@ -775,7 +816,7 @@ class ViewModelTest {
 
     @Test
     fun validInviteCode() {
-        val vm = JoinGroupViewModel()
+        val vm = JoinGroupViewModel(FakeInvites())
 
         vm.onCode("ABC123")
 
@@ -785,7 +826,7 @@ class ViewModelTest {
 
     @Test
     fun inviteCodeConvertsToUppercase() {
-        val vm = JoinGroupViewModel()
+        val vm = JoinGroupViewModel(FakeInvites())
 
         vm.onCode("abc123")
 
@@ -796,7 +837,7 @@ class ViewModelTest {
     @Test
     fun rejectEmptyInviteCode() {
 
-        val vm = JoinGroupViewModel()
+        val vm = JoinGroupViewModel(FakeInvites())
 
         vm.onCode("")
 
@@ -806,7 +847,7 @@ class ViewModelTest {
 
     @Test
     fun rejectInvalidInviteCodeLength() {
-        val vm = JoinGroupViewModel()
+        val vm = JoinGroupViewModel(FakeInvites())
 
         vm.onCode("ABC")
 
@@ -819,7 +860,7 @@ class ViewModelTest {
 
     @Test
     fun rejectInvalidInviteCharacters() {
-        val vm = JoinGroupViewModel()
+        val vm = JoinGroupViewModel(FakeInvites())
 
         vm.onCode("ABC@12")
 
@@ -952,6 +993,102 @@ class ViewModelTest {
             SampleData,
             local.data.value
         )
+    }
+
+    @Test
+    fun requestNormalizesAndSubmitsOnce() {
+        val repo = FakeInvites()
+
+        val vm = JoinGroupViewModel(repo)
+
+        vm.onCode(" abc123 ")
+
+        vm.requestJoin()
+        vm.requestJoin()
+
+        assertEquals("ABC123", repo.lastCode)
+
+        assertEquals(1, repo.requests)
+
+        assertTrue(vm.sent)
+
+        assertFalse(vm.busy)
+    }
+
+    @Test
+    fun invalidCodeDoesNotCallRepository() {
+        val repo = FakeInvites()
+
+        val vm = JoinGroupViewModel(repo)
+
+        vm.onCode("INVALID!")
+
+        vm.requestJoin()
+
+        assertEquals(0, repo.requests)
+
+        assertFalse(vm.sent)
+    }
+
+    @Test
+    fun rejectedInviteCanBeRetried() {
+        val repo = FakeInvites()
+
+        val vm = JoinGroupViewModel(repo)
+
+        repo.reject = true
+
+        vm.onCode("QWER99")
+
+        vm.requestJoin()
+
+        assertFalse(vm.sent)
+
+        assertFalse(vm.busy)
+
+        assertEquals("Mã đã dùng", vm.message)
+
+        repo.reject = false
+
+        vm.onCode("ABCD11")
+
+        vm.requestJoin()
+
+        assertTrue(vm.sent)
+    }
+
+    @Test
+    fun ignoreSecondTapDuringRequest() {
+        val repo = FakeInvites()
+
+        repo.gate = kotlinx.coroutines.CompletableDeferred()
+
+        val vm = JoinGroupViewModel(repo)
+
+        vm.onCode("ABC123")
+
+        vm.requestJoin()
+
+        vm.requestJoin()
+
+        assertTrue(vm.busy)
+
+        assertEquals(1, repo.requests)
+
+        repo.gate!!.complete(Unit)
+
+        assertTrue(vm.sent)
+    }
+
+    @Test
+    fun generatedCodesAlwaysHaveValidFormat() {
+        repeat(1000) {
+            assertTrue(
+                InviteCode.valid(
+                    InviteCode.generate()
+                )
+            )
+        }
     }
 
 }
