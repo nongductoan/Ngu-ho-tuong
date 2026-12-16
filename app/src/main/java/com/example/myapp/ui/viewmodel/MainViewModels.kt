@@ -164,7 +164,7 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
 }
 
 class AccountViewModel(
-    finance: FinanceRepository,
+    private val finance: FinanceRepository,
     private val auth: AuthRepository,
     private val settingsRepo: SettingsRepository,
 ) : ViewModel() {
@@ -172,7 +172,46 @@ class AccountViewModel(
     val settings = settingsRepo.settings
     val name get() = auth.session.value?.name.orEmpty()
     val email get() = auth.session.value?.email.orEmpty()
-    val categoryCount = Catalog.categories.size
+
+    var categoryError by mutableStateOf<String?>(null)
+        private set
+
+    fun clearCategoryError() {
+        categoryError = null
+    }
+
+    fun addCategory(name: String, type: TxType, iconKey: String, colorHex: Long): Boolean {
+        return try {
+            categoryError = null
+            finance.update { it.addCategory(name, type, iconKey, colorHex) }
+            true
+        } catch (e: IllegalArgumentException) {
+            categoryError = e.message
+            false
+        }
+    }
+
+    fun updateCategory(id: String, name: String, iconKey: String, colorHex: Long): Boolean {
+        return try {
+            categoryError = null
+            finance.update { it.updateCategory(id, name, iconKey, colorHex) }
+            true
+        } catch (e: IllegalArgumentException) {
+            categoryError = e.message
+            false
+        }
+    }
+
+    fun deleteCategory(id: String): Boolean {
+        return try {
+            categoryError = null
+            finance.update { it.deleteCategory(id) }
+            true
+        } catch (e: IllegalArgumentException) {
+            categoryError = e.message
+            false
+        }
+    }
 
     var loggingOut by mutableStateOf(false)
         private set

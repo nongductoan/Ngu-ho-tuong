@@ -26,7 +26,7 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
     var recurring by mutableStateOf(false)
     private var tried by mutableStateOf(false)
 
-    val categories get() = Catalog.categories.filter { it.type == type }
+    val categories get() = finance.data.value.effectiveCategories.filter { it.type == type }
     private val amountValue get() = amount.toLongOrNull() ?: 0L
     private val selectedWallet
         get() = finance.data.value.wallets
@@ -151,7 +151,7 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
                 else -> null
             }
         }
-    val expenseCategories = Catalog.categories.filter { it.type == TxType.EXPENSE }
+    val expenseCategories get() = finance.data.value.effectiveCategories.filter { it.type == TxType.EXPENSE }
 
     fun onAmount(value: String) { amount = digits(value) }
 

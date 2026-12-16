@@ -109,7 +109,8 @@ class RoomFinanceRepository(private val context: Context) : FinanceRepository {
                 saved.groups.isEmpty() &&
                 saved.members.isEmpty() &&
                 saved.expenses.isEmpty() &&
-                saved.paid.isEmpty()
+                saved.paid.isEmpty() &&
+                saved.categories.isEmpty()
             ) {
                 val initialData = createInitialData()
 

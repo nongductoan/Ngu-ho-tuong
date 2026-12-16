@@ -500,11 +500,92 @@ class WalletsViewModel(private val finance: FinanceRepository) : ViewModel() {
     }
 }
 
-class CategoriesViewModel(finance: FinanceRepository) : ViewModel() {
+class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() {
     val data = finance.data
     var segment by mutableIntStateOf(0)
     val type get() = if (segment == 0) TxType.EXPENSE else TxType.INCOME
-    val categories get() = Catalog.categories.filter { it.type == type }
+
+    var dialogOpen by mutableStateOf(false)
+        private set
+    var editingCategory by mutableStateOf<com.example.myapp.data.Category?>(null)
+        private set
+    var categoryName by mutableStateOf("")
+        private set
+    var selectedIconKey by mutableStateOf("category")
+        private set
+    var dialogError by mutableStateOf<String?>(null)
+        private set
+
+    var deletingCategory by mutableStateOf<com.example.myapp.data.Category?>(null)
+        private set
+    var deleteError by mutableStateOf<String?>(null)
+        private set
+
+    fun openAdd() {
+        editingCategory = null
+        categoryName = ""
+        selectedIconKey = if (type == TxType.EXPENSE) "food" else "salary"
+        dialogError = null
+        dialogOpen = true
+    }
+
+    fun openEdit(cat: com.example.myapp.data.Category) {
+        editingCategory = cat
+        categoryName = cat.name
+        selectedIconKey = if (cat.iconKey != "category") cat.iconKey else cat.id
+        dialogError = null
+        dialogOpen = true
+    }
+
+    fun closeDialog() {
+        dialogOpen = false
+        dialogError = null
+    }
+
+    fun onNameChange(value: String) {
+        categoryName = value
+        dialogError = null
+    }
+
+    fun selectIcon(key: String) {
+        selectedIconKey = key
+    }
+
+    fun saveCategory() {
+        try {
+            val editing = editingCategory
+            if (editing == null) {
+                finance.update { it.addCategory(categoryName, type, selectedIconKey) }
+            } else {
+                finance.update { it.updateCategory(editing.id, categoryName, selectedIconKey, editing.colorHex) }
+            }
+            dialogOpen = false
+            dialogError = null
+        } catch (e: IllegalArgumentException) {
+            dialogError = e.message
+        }
+    }
+
+    fun requestDelete(cat: com.example.myapp.data.Category) {
+        deletingCategory = cat
+        deleteError = null
+    }
+
+    fun cancelDelete() {
+        deletingCategory = null
+        deleteError = null
+    }
+
+    fun confirmDelete() {
+        val target = deletingCategory ?: return
+        try {
+            finance.update { it.deleteCategory(target.id) }
+            deletingCategory = null
+            deleteError = null
+        } catch (e: IllegalArgumentException) {
+            deleteError = e.message
+        }
+    }
 }
 
 class SecurityViewModel(private val settingsRepo: SettingsRepository) : ViewModel() {

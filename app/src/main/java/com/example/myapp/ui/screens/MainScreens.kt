@@ -876,7 +876,7 @@ fun AccountScreen() {
             Text("Tài chính", style = AppType.labelMedium, color = c.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             AppCard(padding = 0.dp) {
                 ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
-                ListRow(Icons.Rounded.Category, "Danh mục", "${vm.categoryCount} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
+                ListRow(Icons.Rounded.Category, "Danh mục", "${data.effectiveCategories.size} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
                 ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan) }, chev)
             }
             Text("Bảo mật và hiển thị", style = AppType.labelMedium, color = c.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
