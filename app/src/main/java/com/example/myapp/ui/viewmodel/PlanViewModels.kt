@@ -484,22 +484,6 @@ class PlanViewModel(
     }
 }
 
-class WalletsViewModel(private val finance: FinanceRepository) : ViewModel() {
-    val data = finance.data
-    var adding by mutableStateOf(false)
-    var name by mutableStateOf("")
-    var balance by mutableStateOf("")
-        private set
-
-    fun onBalance(value: String) { balance = digits(value) }
-
-    fun save() {
-        if (name.isBlank()) return
-        finance.update { it.addWallet(name.trim(), balance.toLongOrNull() ?: 0L) }
-        name = ""; balance = ""; adding = false
-    }
-}
-
 class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() {
     val data = finance.data
     var segment by mutableIntStateOf(0)
