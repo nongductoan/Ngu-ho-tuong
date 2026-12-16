@@ -253,7 +253,7 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
             } else if (txns.isEmpty()) {
                 Text("Ví này chưa có giao dịch nào.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(4.dp))
             } else {
-                txns.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets) } }
+                txns.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
             }
         }
     }

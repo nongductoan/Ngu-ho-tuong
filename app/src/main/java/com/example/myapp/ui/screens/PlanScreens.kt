@@ -686,7 +686,7 @@ fun CategoriesScreen() {
             title = { Text("Xóa danh mục") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Bạn có chắc muốn xóa danh mục “${cat.name}”? Các giao dịch cũ thuộc danh mục này sẽ được chuyển sang danh mục mặc định.")
+                    Text("Bạn có chắc muốn xóa danh mục “${cat.name}”?")
                     vm.deleteError?.let { Text(it, color = c.expense) }
                 }
             },

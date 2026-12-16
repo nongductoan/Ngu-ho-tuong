@@ -41,7 +41,7 @@ class PlanViewModel(
 
     // Danh mục chi tiêu chưa có ngân sách
     fun freeCategories(d: FinanceData) =
-        Catalog.categories.filter { category ->
+        d.effectiveCategories.filter { category ->
             category.type == TxType.EXPENSE &&
                     d.budgets.none {
                         it.categoryId == category.id
@@ -505,18 +505,15 @@ class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() 
     var deleteError by mutableStateOf<String?>(null)
         private set
 
-    fun openAdd() {
-        editingCategory = null
-        categoryName = ""
-        selectedIconKey = if (type == TxType.EXPENSE) "food" else "salary"
-        dialogError = null
-        dialogOpen = true
-    }
+    fun openAdd() = openForm(null, "", if (type == TxType.EXPENSE) "food" else "salary")
 
-    fun openEdit(cat: com.example.myapp.data.Category) {
+    fun openEdit(cat: com.example.myapp.data.Category) =
+        openForm(cat, cat.name, if (cat.iconKey != "category") cat.iconKey else cat.id)
+
+    private fun openForm(cat: com.example.myapp.data.Category?, name: String, icon: String) {
         editingCategory = cat
-        categoryName = cat.name
-        selectedIconKey = if (cat.iconKey != "category") cat.iconKey else cat.id
+        categoryName = name
+        selectedIconKey = icon
         dialogError = null
         dialogOpen = true
     }
@@ -536,17 +533,16 @@ class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() 
     }
 
     fun saveCategory() {
-        try {
+        runCatching {
             val editing = editingCategory
-            if (editing == null) {
-                finance.update { it.addCategory(categoryName, type, selectedIconKey) }
-            } else {
-                finance.update { it.updateCategory(editing.id, categoryName, selectedIconKey, editing.colorHex) }
+            finance.update {
+                if (editing == null) it.addCategory(categoryName, type, selectedIconKey)
+                else it.updateCategory(editing.id, categoryName, selectedIconKey, editing.colorHex)
             }
-            dialogOpen = false
-            dialogError = null
-        } catch (e: IllegalArgumentException) {
-            dialogError = e.message
+        }.onSuccess {
+            closeDialog()
+        }.onFailure {
+            dialogError = it.message ?: "Không thể lưu danh mục"
         }
     }
 
@@ -562,12 +558,12 @@ class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() 
 
     fun confirmDelete() {
         val target = deletingCategory ?: return
-        try {
+        runCatching {
             finance.update { it.deleteCategory(target.id) }
-            deletingCategory = null
-            deleteError = null
-        } catch (e: IllegalArgumentException) {
-            deleteError = e.message
+        }.onSuccess {
+            cancelDelete()
+        }.onFailure {
+            deleteError = it.message ?: "Không thể xóa danh mục"
         }
     }
 }

@@ -323,24 +323,28 @@ data class FinanceData(
         return copy(categories = updated)
     }
 
+    fun categoryTxnCount(id: String) = txns.count { it.categoryId == id }
+
     fun deleteCategory(id: String): FinanceData {
         val current = effectiveCategories
         val target = requireNotNull(current.firstOrNull { it.id == id }) { "Không tìm thấy danh mục" }
         require(target.type != TxType.TRANSFER) { "Không thể xóa danh mục hệ thống" }
 
+        val txnCount = categoryTxnCount(id)
+        require(txnCount == 0) {
+            "Danh mục '${target.name}' đang có $txnCount giao dịch, không thể xóa"
+        }
+
+        require(budgets.none { it.categoryId == id }) {
+            "Danh mục '${target.name}' đang có ngân sách, hãy xóa ngân sách trước"
+        }
+
         val sameTypeRemaining = current.filter { it.id != id && it.type == target.type }
-        require(sameTypeRemaining.isNotEmpty()) { "Phải giữ lại ít nhất một danh mục ${target.type.label.lowercase()}" }
+        require(sameTypeRemaining.isNotEmpty()) {
+            "Phải giữ lại ít nhất một danh mục ${target.type.label.lowercase()}"
+        }
 
-        // Chuyển các giao dịch cũ thuộc danh mục bị xóa sang danh mục đầu tiên cùng loại để không mất dữ liệu
-        val fallbackId = sameTypeRemaining.first().id
-        val updatedTxns = txns.map { if (it.categoryId == id) it.copy(categoryId = fallbackId) else it }
-        val updatedBudgets = budgets.filterNot { it.categoryId == id }
-
-        return copy(
-            categories = current.filterNot { it.id == id },
-            txns = updatedTxns,
-            budgets = updatedBudgets
-        )
+        return copy(categories = current.filterNot { it.id == id })
     }
 
     fun addBudget(

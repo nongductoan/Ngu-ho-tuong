@@ -283,7 +283,7 @@ fun OverviewScreen() {
                 SectionHeader("Giao dịch gần đây", "Xem tất cả") { nav.tab = 2 }
                 AppCard(padding = 0.dp) {
                     Spacer(Modifier.height(8.dp))
-                    data.recentFirst.take(3).forEach { TxnRow(it, data.wallets) }
+                    data.recentFirst.take(3).forEach { TxnRow(it, data.wallets, data.effectiveCategories) }
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -465,7 +465,7 @@ fun ReportScreen() {
                         style = AppType.body, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                 } else {
-                    list.take(5).forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets) } }
+                    list.take(5).forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
                 }
             }
             AppCard {
@@ -672,7 +672,7 @@ fun TransactionsScreen() {
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
                     Text(if (sum >= 0) sum.vndSigned(true) else (-sum).vndSigned(false), style = AppType.labelMedium, color = c.textMuted)
                 }
-                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets) { vm.toDelete = t } } }
+                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.toDelete = t } } }
             }
         }
     }
