@@ -264,7 +264,16 @@ data class FinanceData(
         return copy(txns = txns - t, wallets = w)
     }
 
-    fun addWallet(name: String, balance: Long) = copy(wallets = wallets + Wallet("w${nextId()}", name, balance, "wallet"))
+    fun addWallet(name: String, balance: Long, iconKey: String = "wallet") =
+        copy(wallets = wallets + Wallet("w${nextId()}", name, balance, iconKey))
+
+    fun renameWallet(id: String, name: String) = copy(wallets = wallets.map { if (it.id == id) it.copy(name = name) else it })
+
+    /** Số giao dịch có dùng ví này (làm ví nguồn hoặc ví đích). */
+    fun walletTxnCount(id: String) = txns.count { it.walletId == id || it.toWalletId == id }
+
+    /** Chỉ xóa được ví chưa có giao dịch nào, để lịch sử không bị mất tên ví. */
+    fun deleteWallet(id: String) = if (walletTxnCount(id) > 0) this else copy(wallets = wallets.filterNot { it.id == id })
 
     fun addCategory(
         name: String,

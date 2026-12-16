@@ -2,6 +2,9 @@
 
 package com.example.myapp.ui.screens
 
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import com.example.myapp.ui.PastelBadge
+import com.example.myapp.ui.pastelFor
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.Route
@@ -16,7 +19,6 @@ import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.SmallButton
 import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -40,6 +42,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -62,6 +66,7 @@ import com.example.myapp.ui.AppField
 import com.example.myapp.ui.AppFab
 import com.example.myapp.ui.BtnStyle
 import com.example.myapp.ui.Divider
+import com.example.myapp.ui.HeroStat
 import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.SectionHeader
 import com.example.myapp.ui.Tone
@@ -71,13 +76,35 @@ import com.example.myapp.ui.theme.AppType
 import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.InviteInbox
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import com.example.myapp.ui.viewmodel.OnlineGroupDetailViewModel
+import com.example.myapp.ui.viewmodel.OnlineDetailState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.myapp.data.ExpenseBook
+import com.example.myapp.data.OnlineExpense
+import com.example.myapp.ui.viewmodel.OnlineExpenseViewModel
+import com.example.myapp.data.SharedGroup
+import com.example.myapp.data.Transfer
+import com.example.myapp.data.summary
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import com.example.myapp.data.DebtSummary
+import com.example.myapp.data.canLeave
+import com.example.myapp.data.fits
+import com.example.myapp.data.allows
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
 
 @Composable
 private fun MemberAvatar(name: String, index: Int) {
     val c = AppTheme.colors
-    val (bg, fg) = com.example.myapp.ui.toneColors(avatarTones[index % 4])
+    val (bg, fg) = pastelFor(name)
     Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Text(name.first().uppercase(), style = AppType.titleCard, color = fg)
     }
@@ -207,6 +234,17 @@ fun GroupsScreen() {
                                 color = c.textMuted
                             )
 
+                            TextButton(
+                                onClick = {
+
+                                    nav.push(
+                                        Route.OnlineGroupDetail(group.id)
+                                    )
+                                }
+                            ) {
+                                Text("Xem thành viên")
+                            }
+
                             if (group.isOwner(inbox.uid)) {
                                 InviteActions(
                                     groupId = group.id,
@@ -225,13 +263,12 @@ fun GroupsScreen() {
                     it.balances()[Catalog.ME] ?: 0L
                 }
 
-                AppCard(fill = c.container) {
-                    Text("Tổng hợp các nhóm", style = AppType.caption, color = c.textMuted)
-                    Row {
-                        Text("Được nhận ", style = AppType.bodyBold, color = c.text)
-                        Text(all.filter { it > 0 }.sum().vnd(), style = AppType.bodyBold, color = c.primary)
-                        Text(" · Cần trả ", style = AppType.bodyBold, color = c.text)
-                        Text((-all.filter { it < 0 }.sum()).vnd(), style = AppType.bodyBold, color = c.expense)
+                AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                    Text("Tổng hợp các nhóm", style = AppType.labelLarge, color = c.onHero)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HeroStat(Icons.Rounded.SouthWest, "Được nhận", all.filter { it > 0 }.sum().vnd(), Modifier.weight(1f))
+                        HeroStat(Icons.Rounded.NorthEast, "Cần trả", (-all.filter { it < 0 }.sum()).vnd(), Modifier.weight(1f))
                     }
                 }
             }
@@ -256,11 +293,9 @@ fun GroupsScreen() {
 
             for (g in validGroups) {
                 val mine = g.balances()[Catalog.ME] ?: 0L
-                AppCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable { nav.push(Route.GroupDetail(g.id)) }) {
+                AppCard(Modifier.clip(RoundedCornerShape(20.dp)).clickable { nav.push(Route.GroupDetail(g.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Groups, null, tint = c.onDeep)
-                        }
+                        PastelBadge(Icons.Rounded.Groups, g.id, 48.dp)
                         Column(Modifier.weight(1f)) {
                             Text(g.name, style = AppType.titleCard, color = c.text)
                             Text("${g.members.size} thành viên · tổng ${g.total.vnd()}", style = AppType.body, color = c.textMuted)
@@ -271,7 +306,7 @@ fun GroupsScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f)) {
                             g.members.take(4).forEachIndexed { i, m ->
-                                val (bg, fg) = com.example.myapp.ui.toneColors(avatarTones[i % 4])
+                                val (bg, fg) = pastelFor(m.name)
                                 Box(
                                     Modifier.padding(start = if (i == 0) 0.dp else 0.dp).offset(x = (-8 * i).dp).size(28.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(bg),
                                     contentAlignment = Alignment.Center,
@@ -284,8 +319,7 @@ fun GroupsScreen() {
                             mine < 0 -> Triple(c.errorContainer, c.onErrorContainer, "Bạn cần trả ${(-mine).vnd()}")
                             else -> Triple(c.containerHigh, c.textMuted, "Đã cân bằng")
                         }
-
-                        Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 4.dp))
+                        Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                 }
             }
@@ -369,39 +403,20 @@ fun GroupDetailScreen(id: String) {
     val suggestions = g.suggestions()
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("", onBack = { nav.pop() })
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-                Text(g.name, style = AppType.headline, color = c.text)
-                Text(
-                    "${g.members.size} thành viên · ${g.expenses.size} khoản chi",
-                    style = AppType.body,
-                    color = c.textMuted
-                )
-            }
+            TopBar(g.name, onBack = { nav.pop() })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppCard(Modifier.weight(1f), fill = c.primaryDeep) {
-                        Text("Tổng chi nhóm", style = AppType.labelMedium, color = c.onDeep)
-                        Text(g.total.vnd(), style = AppType.titleScreen, color = c.onDeep, maxLines = 1)
-                    }
-                    AppCard(Modifier.weight(1f)) {
-                        Text(
-                            "Phần của bạn",
-                            style = AppType.labelMedium,
-                            color = c.textMuted
-                        )
-
-                        Text(
-                            g.shareOf(Catalog.ME).vnd(),
-                            style = AppType.titleScreen,
-                            color = c.text,
-                            maxLines = 1
-                        )
+                AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                    Text("Tổng chi nhóm · ${g.members.size} thành viên · ${g.expenses.size} khoản", style = AppType.labelLarge, color = c.onHero)
+                    Text(g.total.vnd(), style = AppType.amountL, color = c.onHero, maxLines = 1)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HeroStat(Icons.Rounded.Groups, "Phần của bạn", g.shareOf(Catalog.ME).vnd(), Modifier.weight(1f))
+                        HeroStat(Icons.Rounded.QrCodeScanner, "Mã mời", g.id.uppercase().padEnd(6, 'X').take(6), Modifier.weight(1f))
                     }
                 }
-                AppCard(fill = c.container) {
+                AppCard(radius = 20.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Rounded.SwapHoriz, null, tint = c.primary)
+                        PastelBadge(Icons.Rounded.SwapHoriz, "swap")
                         Text("Gợi ý thanh toán", style = AppType.titleCard, color = c.text)
                     }
                     if (suggestions.isEmpty()) Text("Mọi người đã cân bằng, không cần chuyển thêm.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
@@ -486,7 +501,7 @@ fun AddGroupExpenseScreen(id: String) {
     }
     val sel = vm.selected
     val amountVal = vm.amountValue
-    Column(Modifier.fillMaxSize().background(c.surface)) {
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Thêm khoản chi", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AppField("Nội dung", vm.title, { vm.title = it }, placeholder = "Ví dụ: Tiền khách sạn", error = vm.titleError)
@@ -574,7 +589,7 @@ fun AddGroupScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.surface)
+            .background(c.bg)
     ) {
 
         TopBar(
@@ -659,7 +674,7 @@ fun JoinGroupScreen() {
 
     Column(
         Modifier.fillMaxSize()
-            .background(c.surface)
+            .background(c.bg)
     ) {
         TopBar(
             "Tham gia nhóm",
@@ -751,7 +766,7 @@ private fun InviteActions(
     }.forEach { invite ->
         val expires = java.text.SimpleDateFormat(
             "dd/MM HH:mm:ss",
-            java.util.Locale.getDefault()
+            LocalLocale.current.platformLocale
         ).format(
             java.util.Date(
                 invite.createdAt.toDate().time + 600_000L
@@ -806,6 +821,782 @@ private fun InviteActions(
                         "Từ chối"
                     },
                     color = c.expense
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun OnlineGroupDetailScreen(id: String) {
+    val nav = LocalNav.current
+
+    val c = AppTheme.colors
+
+    val vm = appViewModel {
+        OnlineGroupDetailViewModel(
+            id,
+            sharedGroups,
+            auth
+        )
+    }
+
+    val detail by vm.detail
+        .collectAsStateWithLifecycle(
+            initialValue = OnlineDetailState.Loading
+        )
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(
+            "Chi tiết nhóm",
+            onBack = { nav.pop() }
+        )
+
+        when (val state = detail) {
+            OnlineDetailState.Loading -> {
+                Text(
+                    "Đang tải nhóm…",
+                    Modifier.padding(16.dp),
+                    color = c.textMuted
+                )
+            }
+
+            OnlineDetailState.SignedOut -> {
+                Text(
+                    "Vui lòng đăng nhập lại.",
+                    Modifier.padding(16.dp),
+                    color = c.text
+                )
+            }
+
+            OnlineDetailState.Unavailable -> {
+                Text(
+                    "Nhóm không còn tồn tại hoặc bạn không còn là thành viên.",
+                    Modifier.padding(16.dp),
+                    color = c.text
+                )
+            }
+
+            OnlineDetailState.Waiting,
+            is OnlineDetailState.Error -> {
+                val hint =
+                    if (state is OnlineDetailState.Error) {
+                        state.message
+
+                    } else {
+                        "Đang chờ kết nối máy chủ…"
+                    }
+
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        hint,
+                        color = c.textMuted
+                    )
+
+                    TextButton(
+                        onClick = vm::retry
+                    ) {
+
+                        Text("Thử lại")
+                    }
+                }
+            }
+
+            is OnlineDetailState.Ready -> {
+                val group = state.group
+                val expenseVm = appViewModel {
+                    OnlineExpenseViewModel(
+                        id,
+                        onlineExpenses,
+                        auth
+                    )
+                }
+
+                val book by expenseVm.book.collectAsStateWithLifecycle(initialValue = ExpenseBook())
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 16.dp),
+
+                    verticalArrangement =
+                        Arrangement.spacedBy(10.dp)
+
+                ) {
+                    item {
+                        Text(
+                            group.name,
+                            style = AppType.headline,
+                            color = c.text
+                        )
+
+                        Text(
+                            "${group.memberCount} thành viên",
+                            style = AppType.body,
+                            color = c.textMuted
+                        )
+                    }
+
+                    if (group.isOwner(state.viewerUid)) {
+                        item {
+                            val inviteVm = appViewModel {
+
+                                JoinGroupViewModel(groupInvites)
+                            }
+
+                            val inbox by inviteVm.inbox
+                                .collectAsStateWithLifecycle(
+                                    initialValue = InviteInbox()
+                                )
+
+                            AppCard {
+                                Text(
+                                    "Mời thành viên",
+                                    style = AppType.titleCard,
+                                    color = c.text
+                                )
+
+                                inbox.error?.let {
+
+                                    Text(
+                                        it,
+                                        color = c.expense
+                                    )
+                                }
+
+                                inviteVm.message?.let {
+
+                                    Text(
+                                        it,
+                                        color = c.text
+                                    )
+                                }
+
+                                if (inbox.uid == state.viewerUid) {
+
+                                    InviteActions(
+                                        group.id,
+                                        inbox.invites,
+                                        inviteVm
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (book.error != null) {
+                        item {
+                            Text(
+                                book.error.orEmpty(),
+                                color = c.expense
+                            )
+
+                            TextButton(
+                                onClick = expenseVm::retry
+                            ) {
+                                Text("Thử lại")
+                            }
+                        }
+
+                    } else if (book.uid != state.viewerUid) {
+                        item {
+                            Text(
+                                "Đang tải khoản chi…",
+                                color = c.textMuted
+                            )
+                        }
+
+                    } else {
+                        item {
+                            ExpenseForm(
+                                state,
+                                book,
+                                expenseVm
+                            )
+                        }
+
+                        item {
+                            DebtPanel(
+                                group,
+                                book,
+                                expenseVm
+                            )
+                        }
+
+                        item {
+                            SectionHeader("Khoản chi (${book.rows.count { !it.voided }})")
+                        }
+
+                        items(
+                            book.rows,
+                            key = { "expense:${it.id}" }
+                        ) { row ->
+                            AppCard {
+                                Text(
+                                    row.title,
+                                    style = AppType.titleCard,
+                                    color = c.text
+                                )
+
+                                Text(
+                                    row.amount.vnd(),
+                                    color = c.primary
+                                )
+
+                                Text(
+                                    "Trả tiền: ${book.label(row.paidBy)}",
+                                    color = c.text
+                                )
+
+                                Text(
+                                    "Chia cho: " +
+                                            row.participants.joinToString {
+                                                book.label(it)
+                                            },
+                                    color = c.text
+                                )
+
+                                Text(
+                                    "Người ghi: ${book.label(row.author)}",
+                                    color = c.textMuted
+                                )
+
+                                if (row.voided) {
+                                    Text(
+                                        "Đã hủy · Không tính vào công nợ",
+                                        color = c.expense
+                                    )
+                                } else if (row.author == book.uid) {
+                                    ConfirmAction(
+                                        "Hủy khoản chi",
+                                        "${row.title} · ${row.amount.vnd()}\n" +
+                                                "Giữ lịch sử và tính lại công nợ. Không hoàn tiền.",
+                                        expenseVm
+                                    ) {
+                                        expenseVm.voidExpense(
+                                            book,
+                                            row
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionHeader("Thành viên")
+                    }
+
+                    items(
+                        state.members,
+                        key = { it }
+                    ) { uid ->
+
+                        val owner = group.isOwner(uid)
+
+                        val me = uid == state.viewerUid
+
+                        val role = if (owner) {
+                            "Chủ nhóm"
+                        } else {
+                            "Thành viên"
+                        }
+
+                        AppCard {
+                            Text(
+                                if (me) {
+                                    "$role · Bạn"
+                                } else {
+                                    role
+                                },
+
+                                style = AppType.titleCard,
+
+                                color = if (me) {
+                                    c.primary
+                                } else {
+                                    c.text
+                                }
+                            )
+
+                            SelectionContainer {
+                                Text(
+                                    if (book.uid == state.viewerUid) {
+                                        "${book.names[uid].orEmpty()}  UID: $uid"
+                                    } else {
+                                        "UID: $uid"
+                                    },
+                                    style = AppType.body,
+                                    color = c.textMuted
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(
+                            Modifier.height(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpenseForm(
+    state: OnlineDetailState.Ready,
+    book: ExpenseBook,
+    vm: OnlineExpenseViewModel
+) {
+    val uid = state.viewerUid
+
+    val c = AppTheme.colors
+
+    var name by rememberSaveable(
+        state.group.id,
+        uid,
+        book.names[uid]
+    ) {
+        mutableStateOf(book.names[uid].orEmpty())
+    }
+
+    AppCard {
+        AppField(
+            "Tên của bạn trong nhóm",
+            name,
+            { name = it }
+        )
+
+        TextButton(
+            onClick = { vm.rename(uid, name) },
+            enabled = !vm.busy
+        ) { Text("Lưu tên") }
+
+        val row = vm.draft?.takeIf { it.author == uid }
+
+        if (row == null) {
+            AppButton(
+                "Thêm khoản chi",
+                {
+                    vm.edit(
+                        OnlineExpense(
+                            paidBy = uid,
+                            participants = state.group.memberUids,
+                            author = uid
+                        )
+                    )
+                },
+                enabled = !vm.busy
+            )
+        } else {
+            AppField(
+                "Nội dung",
+                row.title,
+                {
+                    vm.edit(row.copy(title = it))
+                }
+            )
+
+            AppField(
+                "Số tiền (đ)",
+                if (row.amount == 0L) {
+                    ""
+                } else {
+                    row.amount.toString()
+                },
+                {
+                    if (
+                        it.isEmpty() ||
+                        it.matches(Regex("[0-9]{1,12}"))
+                    ) {
+                        vm.edit(
+                            row.copy(
+                                amount = it.toLongOrNull() ?: 0L
+                            )
+                        )
+                    }
+                },
+                keyboardType = KeyboardType.Number
+            )
+
+            SectionHeader("Người trả")
+
+            FlowRow {
+                state.members.forEach { who ->
+                    AppChip(
+                        book.label(who),
+                        row.paidBy == who
+                    ) {
+                        vm.edit(
+                            row.copy(paidBy = who)
+                        )
+                    }
+                }
+            }
+
+            SectionHeader("Người cùng chia")
+
+            FlowRow {
+                state.members.forEach { who ->
+                    val selected = who in row.participants
+
+                    AppChip(
+                        book.label(who),
+                        selected
+                    ) {
+                        val ids = if (selected) {
+                            row.participants - who
+                        } else {
+                            row.participants + who
+                        }
+                        vm.edit(
+                            row.copy(participants = ids)
+                        )
+                    }
+                }
+            }
+
+            AppButton(
+                "Lưu khoản chi",
+                {
+                    vm.save(
+                        state.group,
+                        uid
+                    )
+                },
+                enabled = !vm.busy
+            )
+            TextButton(
+                onClick = { vm.edit(null) },
+                enabled = !vm.busy
+            ) {
+                Text("Hủy")
+            }
+        }
+
+        if (vm.message.isNotBlank()) {
+            Text(
+                vm.message,
+                color = c.text
+            )
+        }
+
+    }
+}
+
+@Composable
+private fun ConfirmAction(
+    title: String,
+    detail: String,
+    vm: OnlineExpenseViewModel,
+    run: () -> Unit
+) {
+    var open by remember(title, detail) { mutableStateOf(false) }
+
+    TextButton(
+        onClick = { open = true },
+        enabled = !vm.busy
+    ) {
+        Text(title)
+    }
+
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = { Text(detail) },
+            confirmButton = {
+                TextButton(
+                    enabled = !vm.busy,
+                    onClick = {
+                        open = false
+                        run()
+                    }
+                ) {
+                    Text("Xác nhận")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { open = false }
+                ) {
+                    Text("Quay lại")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DebtPanel(
+    group: SharedGroup,
+    book: ExpenseBook,
+    vm: OnlineExpenseViewModel
+) {
+    val c = AppTheme.colors
+
+    var debt by remember(group, book) {
+        mutableStateOf<DebtSummary?>(null)
+    }
+
+    var failed by remember(group, book) {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(group, book) {
+        debt = withContext(Dispatchers.Default) {
+            book.summary(group)
+        }
+
+        failed = debt == null
+    }
+
+    val result = debt
+
+    if (result == null) {
+        Text(
+            if (failed) {
+                "Dữ liệu nhóm chưa khớp"
+            } else {
+                "Đang tính công nợ…"
+            },
+            color = c.text
+        )
+        if (failed) {
+            TextButton(
+                onClick = vm::retry
+            ) {
+                Text("Tải lại")
+            }
+        }
+
+        return
+    }
+
+    fun line(t: Transfer) = "${book.label(t.from)} → " + "${book.label(t.to)} · " + t.amount.vnd()
+    AppCard {
+        SectionHeader("Công nợ")
+
+        result.balances.forEach { (uid, amount) ->
+            val role = if (group.isMember(uid)) {
+                ""
+            } else {
+                " (đã rời)"
+            }
+
+            val amountText = if (amount == 0L) {
+                "0 đ"
+            } else {
+                amount.vndSigned(amount > 0L)
+            }
+
+            Text(
+                "${book.label(uid)}$role · $amountText",
+                color = c.text
+            )
+        }
+
+        Text(
+            "Dương là được nhận, âm là còn nợ.",
+            color = c.textMuted
+        )
+
+        val pending = book.payments.filter {
+            it.status in listOf("pending", "undo")
+        }
+
+        val waiting = pending.flatMap {
+            listOf(it.transfer.from, it.transfer.to)
+        }.toSet()
+
+        val missing = result.balances.any { (id, v) ->
+            v != 0L && !group.isMember(id)
+        }
+
+        if (missing) {
+            Text(
+                "Cần mời lại người đã rời nhóm còn số dư trước khi tất toán.",
+                color = c.expense
+            )
+        } else {
+            if (
+                result.plan.isEmpty() &&
+                pending.isEmpty()
+            ) {
+                Text(
+                    "Không còn công nợ.",
+                    color = c.text
+                )
+            }
+
+            result.plan.filter {
+                it.from !in waiting &&
+                        it.to !in waiting
+
+            }.forEach { step ->
+                val t = step.copy(
+                    amount = minOf(
+                        step.amount,
+                        999_999_999_999L
+                    )
+                )
+
+                Text(
+                    line(t),
+                    color = c.text
+                )
+
+                if (t.from == book.uid) {
+
+                    ConfirmAction(
+                        "Tôi đã chuyển",
+                        line(t) + "\nChỉ ghi sổ sau khi chuyển tiền thật.",
+                        vm
+                    ) {
+                        vm.report(book, t)
+                    }
+                }
+            }
+        }
+
+        if (pending.isNotEmpty()) {
+            SectionHeader("Chờ xử lý")
+        }
+
+        pending.forEach { p ->
+            val t = p.transfer
+            val warn = if (
+                p.status == "pending" &&
+                !result.fits(t)
+            ) {
+                "Công nợ đã thay đổi. Xác nhận có thể tạo số dư ngược. "
+            } else {
+                ""
+            }
+
+            val note = warn + "Đối chiếu thực tế: " + "${t.from} → ${t.to}, " + "${t.amount.vnd()}. Chỉ ghi sổ."
+
+            Text(
+                line(t),
+                color = c.text
+            )
+
+            if (warn.isNotEmpty()) {
+                Text(
+                    warn,
+                    color = c.expense
+                )
+            }
+
+            if (p.status == "undo") {
+                Text(
+                    "Đang đề nghị đảo xác nhận",
+                    color = c.expense
+                )
+            }
+
+            val actions = if (p.status == "undo") {
+                listOf(
+                    "Đồng ý đảo" to "reversed",
+                    "Giữ xác nhận" to "confirmed"
+                )
+
+            } else {
+                listOf(
+                    "Đã nhận đủ" to "confirmed",
+                    "Từ chối" to "rejected",
+                    "Hủy báo chuyển" to "cancelled"
+                )
+            }
+
+            actions.filter {
+                p.allows(
+                    book.uid,
+                    it.second
+                )
+
+            }.forEach { (label, next) ->
+                ConfirmAction(
+                    label,
+                    note,
+                    vm
+                ) {
+
+                    vm.resolve(
+                        book,
+                        p,
+                        next
+                    )
+                }
+            }
+        }
+
+        val done = book.payments.filter {
+            it.status !in listOf(
+                "pending",
+                "undo"
+            )
+        }
+
+        var limit by remember {
+            mutableStateOf(5)
+        }
+
+        if (done.isNotEmpty()) {
+            SectionHeader("Lịch sử")
+        }
+
+        done.take(limit).forEach { p ->
+            val label = when (p.status) {
+                "confirmed" -> "Đã nhận"
+                "reversed" -> "Đã đảo xác nhận"
+                "rejected" -> "Đã từ chối"
+                else -> "Đã hủy"
+            }
+
+            Text(
+                "$label · ${line(p.transfer)}",
+                color = c.textMuted
+            )
+
+            if (
+                p.allows(book.uid, "undo") &&
+                group.isMember(p.transfer.from)
+            ) {
+
+                ConfirmAction(
+                    "Đề nghị đảo xác nhận",
+                    line(p.transfer) + "\nChỉ dùng khi ghi nhầm. " + "Cần người gửi đồng ý. Không chuyển tiền.",
+                    vm
+                ) {
+                    vm.resolve(
+                        book,
+                        p,
+                        "undo"
+                    )
+                }
+            }
+        }
+
+        if (limit < done.size) {
+            TextButton(
+                onClick = { limit += 10 }
+            ) {
+                Text("Xem thêm")
+            }
+        }
+
+        if (book.canLeave(group, result)) {
+            ConfirmAction(
+                "Rời nhóm",
+                "Bạn sẽ mất quyền xem nhóm " + "${group.name}. " + "Lịch sử vẫn được giữ.",
+                vm
+            ) {
+                vm.leave(
+                    group,
+                    book,
+                    result
                 )
             }
         }

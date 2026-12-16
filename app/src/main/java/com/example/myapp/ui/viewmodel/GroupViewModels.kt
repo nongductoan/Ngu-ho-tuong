@@ -17,7 +17,24 @@ import kotlinx.coroutines.launch
 import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.GroupInviteRepository
 import com.example.myapp.data.InviteCode
+import com.example.myapp.data.SharedGroup
+import com.example.myapp.data.SharedGroupsState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
+import com.example.myapp.data.ExpenseBook
+import com.example.myapp.data.OnlineExpense
+import com.example.myapp.data.OnlineExpenseRepository
+import com.example.myapp.data.Payment
+import com.example.myapp.data.canLeave
+import com.example.myapp.data.DebtSummary
 
 class GroupsViewModel(
     finance: FinanceRepository,
@@ -500,4 +517,286 @@ class JoinGroupViewModel(
         }
     }
 
+}
+
+sealed interface OnlineDetailState {
+    data object Loading : OnlineDetailState
+
+    data object Waiting : OnlineDetailState
+
+    data object SignedOut : OnlineDetailState
+
+    data object Unavailable : OnlineDetailState
+
+    data class Error(
+        val message: String
+    ) : OnlineDetailState
+
+    data class Ready(
+        val group: SharedGroup,
+        val viewerUid: String
+    ) : OnlineDetailState {
+        val members: List<String> =
+            group.memberUids.sortedBy { uid ->
+                when (uid) {
+                    group.ownerUid -> 0
+
+                    viewerUid -> 1
+
+                    else -> 2
+                }
+            }
+    }
+}
+
+class OnlineGroupDetailViewModel(
+    private val id: String,
+    private val groups: SharedGroupRepository,
+    auth: AuthRepository
+) : ViewModel() {
+    private val refresh = MutableStateFlow(0)
+    private fun select(
+        state: SharedGroupsState,
+        uid: String
+    ): OnlineDetailState =
+        when (state) {
+            SharedGroupsState.Loading ->
+                OnlineDetailState.Loading
+
+            SharedGroupsState.WaitingForServer ->
+                OnlineDetailState.Waiting
+
+            SharedGroupsState.SignedOut ->
+                OnlineDetailState.SignedOut
+
+            is SharedGroupsState.Error ->
+                OnlineDetailState.Error(
+                    state.message
+                )
+            is SharedGroupsState.Success -> {
+                val group = state.groups.firstOrNull {
+
+                    it.id == id && it.isMember(uid)
+                }
+
+                if (group == null) {
+                    OnlineDetailState.Unavailable
+
+                } else {
+                    OnlineDetailState.Ready(
+                        group,
+                        uid
+                    )
+                }
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val detail: Flow<OnlineDetailState> =
+        auth.session.flatMapLatest { session ->
+            val uid = session?.uid
+            if (uid.isNullOrBlank()) {
+                flowOf(
+                    OnlineDetailState.SignedOut
+                )
+
+            } else {
+                refresh.flatMapLatest {
+                    groups.observeMyGroups()
+                        .map { state ->
+
+                            select(state, uid)
+                        }
+                        .onStart {
+                            emit(
+                                OnlineDetailState.Loading
+                            )
+                        }
+                        .catch {
+                            emit(
+                                OnlineDetailState.Error(
+                                    "Không tải được nhóm. Hãy thử lại."
+                                )
+                            )
+                        }
+                }
+            }
+        }
+
+    fun retry() {
+        refresh.update {
+            it + 1
+        }
+    }
+}
+
+class OnlineExpenseViewModel(
+    private val id: String,
+    private val repo: OnlineExpenseRepository,
+    private val auth: AuthRepository
+
+) : ViewModel() {
+    private val refresh = MutableStateFlow(0)
+
+    var draft by mutableStateOf<OnlineExpense?>(null)
+        private set
+
+    var busy by mutableStateOf(false)
+        private set
+
+    var message by mutableStateOf("")
+        private set
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val book = auth.session.flatMapLatest { session ->
+        val uid = session?.uid
+        if (uid.isNullOrBlank()) {
+            flowOf(ExpenseBook())
+        } else {
+            refresh.flatMapLatest {
+                repo.observe(id, uid)
+                    .onStart {
+                        emit(ExpenseBook())
+                    }
+                    .catch {
+                        emit(
+                            ExpenseBook(
+                                error = "Không tải được khoản chi. Kiểm tra mạng và Rules."
+                            )
+                        )
+                    }
+            }
+        }
+    }
+
+    fun retry() {
+        refresh.update {
+            it + 1
+        }
+    }
+
+    fun edit(row: OnlineExpense?) {
+        if (busy) return
+        message = ""
+        draft = row
+    }
+
+    private fun submit(
+        uid: String,
+        action: suspend () -> String
+    ) {
+        if (busy || auth.session.value?.uid != uid) {
+            return
+        }
+        busy = true
+        message = ""
+        viewModelScope.launch {
+            try {
+                message = action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                message = e.message.orEmpty()
+            } catch (e: Exception) {
+                message = "Chưa xác nhận được. Kiểm tra kết nối và danh sách trước khi thử lại."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun rename(
+        uid: String,
+        name: String
+    ) = submit(uid) {
+        repo.rename(
+            id,
+            uid,
+            name
+        )
+
+        "Đã lưu tên trong nhóm."
+    }
+
+    fun save(
+        group: SharedGroup,
+        uid: String
+    ) {
+        val row = draft ?: return
+
+        submit(uid) {
+            require(group.id == id) {
+                "Sai nhóm"
+            }
+
+            repo.add(
+                group,
+                uid,
+                row
+            )
+
+            draft = null
+
+            "Đã lưu khoản chi."
+        }
+    }
+
+    fun report(
+        book: ExpenseBook,
+        t: Transfer
+    ) = submit(book.uid) {
+        repo.report(
+            id,
+            book.uid,
+            book,
+            t
+        )
+
+        "Đang chờ người nhận xác nhận."
+    }
+
+    fun resolve(
+        book: ExpenseBook,
+        p: Payment,
+        status: String
+    ) = submit(book.uid) {
+        repo.resolve(
+            id,
+            book.uid,
+            p,
+            status
+        )
+
+        "Đã cập nhật trạng thái thanh toán."
+    }
+
+    fun voidExpense(
+        book: ExpenseBook,
+        row: OnlineExpense
+    ) = submit(book.uid) {
+        repo.voidExpense(
+            id,
+            book.uid,
+            row
+        )
+
+        "Đã hủy khoản chi. Bạn có thể nhập lại khoản đúng."
+    }
+
+    fun leave(
+        group: SharedGroup,
+        book: ExpenseBook,
+        debt: DebtSummary
+    ) = submit(book.uid) {
+        require(group.id == id && book.canLeave(group, debt)) {
+            "Bạn cần tất toán và xử lý xong yêu cầu trước khi rời nhóm."
+        }
+
+        repo.leave(
+            group,
+            book.uid
+        )
+
+        "Đã rời nhóm."
+    }
 }

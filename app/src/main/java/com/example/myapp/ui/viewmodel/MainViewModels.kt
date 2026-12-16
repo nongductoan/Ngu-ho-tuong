@@ -13,6 +13,7 @@ import com.example.myapp.data.TxType
 import com.example.myapp.data.Txn
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.FinanceDate
 import kotlinx.coroutines.launch
 import com.example.myapp.domain.DateRange
 import com.example.myapp.domain.ReportDateUtils
@@ -142,6 +143,53 @@ class ReportViewModel(
         )
     }
 
+    var chartStyle by mutableIntStateOf(0) // 0 đường cong, 1 cột
+    var listType by mutableStateOf(TxType.EXPENSE)
+
+    /** Số liệu cho biểu đồ: nhãn trục, thu và chi theo từng mốc, [pastCount] mốc đã diễn ra. */
+    data class Series(val labels: List<String>, val income: List<Long>, val expense: List<Long>, val pastCount: Int)
+
+    fun series(d: FinanceData, range: DateRange, today: Int): Series = buildSeries(d, period, range, today)
+
+    companion object {
+        private val weekdays = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+
+        private fun toInt(c: java.util.Calendar) =
+            c.get(java.util.Calendar.YEAR) * 10000 + (c.get(java.util.Calendar.MONTH) + 1) * 100 + c.get(java.util.Calendar.DAY_OF_MONTH)
+
+        /** Chia kỳ báo cáo thành các mốc: tuần theo ngày, tháng theo ngày, năm theo tháng. */
+        fun buildSeries(d: FinanceData, period: ReportPeriod, range: DateRange, today: Int): Series {
+            val cal = java.util.GregorianCalendar().apply {
+                clear()
+                set(FinanceDate.year(range.startDate), FinanceDate.month(range.startDate) - 1, FinanceDate.day(range.startDate), 12, 0)
+            }
+            val buckets = mutableListOf<Pair<String, IntRange>>()
+            when (period) {
+                ReportPeriod.WEEK -> repeat(7) { i ->
+                    val day = toInt(cal)
+                    buckets += weekdays[i] to day..day
+                    cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+                }
+                ReportPeriod.MONTH -> while (toInt(cal) <= range.endDate) {
+                    val day = toInt(cal)
+                    val n = FinanceDate.day(day)
+                    buckets += (if (n == 1 || n % 5 == 0) "$n" else "") to day..day
+                    cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+                }
+                ReportPeriod.YEAR -> {
+                    val y = FinanceDate.year(range.startDate)
+                    for (m in 1..12) buckets += "T$m" to (y * 10000 + m * 100 + 1)..(y * 10000 + m * 100 + 31)
+                }
+            }
+            fun sum(type: TxType, r: IntRange) = d.txns.filter { it.type == type && it.day in r }.sumOf { it.amount }
+            return Series(
+                labels = buckets.map { it.first },
+                income = buckets.map { sum(TxType.INCOME, it.second) },
+                expense = buckets.map { sum(TxType.EXPENSE, it.second) },
+                pastCount = buckets.count { it.second.first <= today },
+            )
+        }
+    }
 }
 
 class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel() {

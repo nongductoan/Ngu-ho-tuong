@@ -58,7 +58,15 @@ import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.ConfirmOcrViewModel
 import com.example.myapp.data.TxType
 import com.example.myapp.data.vnd
+import com.example.myapp.ui.AmountBox
 import com.example.myapp.ui.AppButton
+import com.example.myapp.ui.CategoryGrid
+import com.example.myapp.ui.NumberPad
+import com.example.myapp.ui.PastelBadge
+import com.example.myapp.ui.padInput
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.semantics.Role
 import com.example.myapp.ui.AppCard
 import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
@@ -81,60 +89,60 @@ fun AddTxnScreen(initial: TxType) {
     val data by vm.data.collectAsStateWithLifecycle()
     val t = vm.type
 
-    Column(Modifier.fillMaxSize().background(c.surface)) {
+    val imeOpen = WindowInsets.isImeVisible
+    val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.primary; TxType.TRANSFER -> c.text }
+
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close, actions = {
-            AppIconButton(Icons.Rounded.DocumentScanner, "Quét hóa đơn", { nav.push(Route.Scan) })
+            AppIconButton(Icons.Rounded.DocumentScanner, "Quét hóa đơn", { nav.push(Route.Scan) }, tint = AppTheme.colors.text, filled = true)
         })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
-            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Số tiền", style = AppType.labelMedium, color = c.textMuted)
-                val color = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.primary; TxType.TRANSFER -> c.text }
-                Text(if (vm.amount.isEmpty()) "0 đ" else grouped(vm.amount) + " đ", style = AppType.amountXL, color = color, textAlign = TextAlign.Center)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Số tiền", style = AppType.labelLarge, color = c.text)
+                AmountBox(if (vm.amount.isEmpty()) "0 đ" else grouped(vm.amount) + " đ", vm.amountError != null, amountColor, big = true)
+                vm.amountError?.let { Text(it, style = AppType.caption, color = c.expense) }
             }
-            AppField("Nhập số tiền", vm.amount, vm::onAmount, placeholder = "0", keyboardType = KeyboardType.Number, error = vm.amountError, leading = Icons.Rounded.Payments)
             if (t != TxType.TRANSFER) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Danh mục", style = AppType.bodyBold, color = c.textMuted)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        vm.categories.forEach { AppChip(it.name, vm.categoryId == it.id, it.icon) { vm.categoryId = it.id } }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Danh mục", style = AppType.labelLarge, color = c.text)
+                    CategoryGrid(vm.categories, vm.categoryId) { vm.categoryId = it }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (t == TxType.TRANSFER) "Từ ví" else "Ví", style = AppType.bodyBold, color = c.textMuted)
+                Text(if (t == TxType.TRANSFER) "Từ ví" else "Ví", style = AppType.labelLarge, color = c.text)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    data.wallets.forEach { AppChip(it.name, vm.walletId == it.id) { vm.walletId = it.id } }
+                    data.wallets.forEach { AppChip(it.name, vm.walletId == it.id, it.icon) { vm.walletId = it.id } }
                 }
             }
             if (t == TxType.TRANSFER) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Đến ví", style = AppType.bodyBold, color = c.textMuted)
+                    Text("Đến ví", style = AppType.labelLarge, color = c.text)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        data.wallets.forEach { AppChip(it.name, vm.toWalletId == it.id) { vm.toWalletId = it.id } }
+                        data.wallets.forEach { AppChip(it.name, vm.toWalletId == it.id, it.icon) { vm.toWalletId = it.id } }
                     }
-                    vm.walletError?.let { Text(it, style = AppType.label, color = c.expense) }
+                    vm.walletError?.let { Text(it, style = AppType.caption, color = c.expense) }
                 }
             }
             AppField("Ghi chú", vm.note, { vm.note = it }, placeholder = "Không bắt buộc", leading = Icons.Rounded.EditNote)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { vm.recurring = !vm.recurring }.padding(horizontal = 4.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Repeat, null, tint = c.textMuted)
-                Column(Modifier.weight(1f)) {
-                    Text("Lặp lại hằng tháng", style = AppType.bodyStrong, color = c.text)
-                    Text("Tự tạo vào ngày 07 mỗi tháng", style = AppType.body, color = c.textMuted)
+            AppCard(radius = 20.dp, padding = 0.dp) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.recurring = !vm.recurring }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PastelBadge(Icons.Rounded.Repeat, "repeat")
+                    Column(Modifier.weight(1f)) {
+                        Text("Lặp lại hằng tháng", style = AppType.bodyStrong, color = c.text)
+                        Text("Tự tạo vào ngày 07 mỗi tháng", style = AppType.body, color = c.textMuted)
+                    }
+                    Switch(checked = vm.recurring, onCheckedChange = null)
                 }
-                Switch(
-                    checked = vm.recurring, onCheckedChange = { vm.recurring = it },
-                )
             }
             Spacer(Modifier.height(4.dp))
         }
-        Column(Modifier.padding(16.dp)) {
-            AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() })
-        }
+        AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
+        // Bàn phím số riêng cho ô số tiền; ẩn khi bàn phím hệ thống đang mở (nhập ghi chú).
+        if (!imeOpen) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
     }
 }
 
@@ -143,7 +151,7 @@ fun AddTxnScreen(initial: TxType) {
 fun ScanScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val dark = Color(0xFF0F1F1A)
+    val dark = Color(0xFF0E1117)
     Column(Modifier.fillMaxSize().background(dark).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White).clickable { nav.pop() }, contentAlignment = Alignment.Center) {
@@ -169,19 +177,19 @@ fun ScanScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("HIGHLANDS COFFEE", style = AppType.bodyBold, color = dark)
-                Text("25 Tràng Tiền, Hà Nội", style = AppType.caption, color = Color(0xFF5B6B64))
+                Text("25 Tràng Tiền, Hà Nội", style = AppType.caption, color = Color(0xFF586174))
                 Divider()
                 for ((a, b) in listOf("Phin sữa đá (M)" to "39.000", "Bánh mì que" to "20.000")) {
                     Row(Modifier.fillMaxWidth()) { Text(a, style = AppType.caption, color = dark, modifier = Modifier.weight(1f)); Text(b, style = AppType.caption, color = dark) }
                 }
                 Divider()
                 Row(Modifier.fillMaxWidth()) { Text("TỔNG", style = AppType.label, color = dark, modifier = Modifier.weight(1f)); Text("59.000", style = AppType.bodyBold, color = dark) }
-                Text("07/12/2026 08:42", style = AppType.caption, color = Color(0xFF5B6B64))
+                Text("07/12/2026 08:42", style = AppType.caption, color = Color(0xFF586174))
             }
         }
         Spacer(Modifier.height(16.dp))
         Row(
-            Modifier.clip(CircleShape).background(Color(0xFF0B3B2E)).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.clip(CircleShape).background(c.heroEnd).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Rounded.Info, null, tint = Color.White, modifier = Modifier.size(16.dp))
@@ -208,19 +216,18 @@ fun ConfirmOcrScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { ConfirmOcrViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().background(c.surface)) {
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Kiểm tra thông tin", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppCard(padding = 12.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(c.primaryTint), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Receipt, null, tint = c.onTint, modifier = Modifier.size(26.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Đã đọc được 4 trường", style = AppType.bodyStrong, color = c.text)
-                        Text("Highlands Coffee · 07/12/2026", style = AppType.label, color = c.textMuted)
-                    }
+            AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Đã đọc được 4 trường từ hóa đơn", style = AppType.labelLarge, color = c.onHero, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.Receipt, null, tint = c.onHero)
                 }
+                Spacer(Modifier.height(12.dp))
+                Text(vm.store.ifBlank { "Chưa có tên cửa hàng" }, style = AppType.titleCard, color = c.onHero, maxLines = 1)
+                Text((vm.amount.toLongOrNull() ?: 0L).vnd(), style = AppType.amountL, color = c.onHero, maxLines = 1)
+                Text("07/12/2026 · 08:42", style = AppType.body, color = c.onHero)
             }
             AppCard(fill = c.warningBg) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -232,13 +239,11 @@ fun ConfirmOcrScreen() {
             AppField("Số tiền (đ)", vm.amount, vm::onAmount, keyboardType = KeyboardType.Number,
                 helper = "Tổng trên hóa đơn: 59.000 đ", error = vm.amountError)
             AppField("Ngày ⚠", "07/12/2026", {}, helper = "Độ tin cậy thấp, hãy kiểm tra lại")
-            Text("Danh mục (gợi ý)", style = AppType.bodyBold, color = c.textMuted)
+            Text("Danh mục (gợi ý)", style = AppType.labelLarge, color = c.text)
+            CategoryGrid(vm.expenseCategories, vm.categoryId) { vm.categoryId = it }
+            Text("Ví", style = AppType.labelLarge, color = c.text)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                vm.expenseCategories.forEach { AppChip(it.name, vm.categoryId == it.id) { vm.categoryId = it.id } }
-            }
-            Text("Ví", style = AppType.bodyBold, color = c.textMuted)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                data.wallets.forEach { AppChip(it.name, vm.walletId == it.id) { vm.walletId = it.id } }
+                data.wallets.forEach { AppChip(it.name, vm.walletId == it.id, it.icon) { vm.walletId = it.id } }
             }
         }
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

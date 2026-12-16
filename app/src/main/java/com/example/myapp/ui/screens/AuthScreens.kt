@@ -1,5 +1,7 @@
 package com.example.myapp.ui.screens
 
+import com.example.myapp.ui.GradientMark
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,24 +64,25 @@ import com.example.myapp.ui.theme.AppType
 fun IntroScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    Column(Modifier.fillMaxSize().background(c.surface)) {
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         Box(
-            Modifier.padding(16.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(28.dp)).background(c.primaryDeep),
+            Modifier.padding(16.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(32.dp))
+                .background(Brush.linearGradient(listOf(c.hero, c.heroEnd))),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.align(Alignment.TopStart).offset((-60).dp, (-70).dp).size(260.dp).clip(CircleShape).background(c.containerLowest.copy(alpha = 0.55f)))
-            Box(Modifier.align(Alignment.BottomEnd).offset(40.dp, 30.dp).size(180.dp).rotate(18f).clip(RoundedCornerShape(48.dp)).background(c.tertiaryContainer))
+            Box(Modifier.align(Alignment.TopEnd).offset(80.dp, (-80).dp).size(300.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
+            Box(Modifier.align(Alignment.BottomStart).offset((-70).dp, 60.dp).size(220.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                Box(Modifier.size(112.dp).clip(RoundedCornerShape(36.dp)).background(c.primary), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.AccountBalanceWallet, null, tint = c.onPrimary, modifier = Modifier.size(56.dp))
+                Box(Modifier.size(112.dp).clip(RoundedCornerShape(36.dp)).background(c.card), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.AccountBalanceWallet, null, tint = c.primary, modifier = Modifier.size(56.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((ic, s) in listOf(Icons.Rounded.Savings to "Ngân sách", Icons.Rounded.Groups to "Chia tiền nhóm", Icons.Rounded.CloudDone to "Offline")) {
                         Row(
-                            Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).background(c.containerLowest).padding(horizontal = 8.dp),
+                            Modifier.height(32.dp).clip(CircleShape).background(c.card).padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(ic, null, tint = c.text, modifier = Modifier.size(16.dp))
+                            Icon(ic, null, tint = c.primary, modifier = Modifier.size(16.dp))
                             Text(s, style = AppType.labelMedium, color = c.text)
                         }
                     }
@@ -103,12 +106,10 @@ fun LoginScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
     Column(
-        Modifier.fillMaxSize().background(c.surface).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 24.dp),
+        Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.AccountBalanceWallet, null, tint = c.onDeep, modifier = Modifier.size(28.dp))
-        }
+        GradientMark(Icons.Rounded.AccountBalanceWallet, 64.dp)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Đăng nhập", style = AppType.headline, color = c.text)
             Text("Đăng nhập để tiếp tục. Dữ liệu chi tiêu hiện lưu trên máy này.", style = AppType.body, color = c.textMuted)
@@ -133,7 +134,7 @@ fun RegisterScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { RegisterViewModel(auth) }
-    Column(Modifier.fillMaxSize().background(c.surface)) {
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Tạo tài khoản", onBack = { nav.pop() })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
@@ -167,12 +168,10 @@ fun ForgotScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { ForgotViewModel(auth) }
-    Column(Modifier.fillMaxSize().background(c.surface)) {
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Quên mật khẩu", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(80.dp).clip(RoundedCornerShape(28.dp)).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Mail, null, tint = c.onDeep, modifier = Modifier.size(36.dp))
-            }
+            GradientMark(Icons.Rounded.Mail, 80.dp)
             Text("Đặt lại mật khẩu", style = AppType.headline, color = c.text)
             Text("Nhập email đã đăng ký. Chúng tôi sẽ gửi liên kết đặt lại mật khẩu vào hộp thư của bạn.", style = AppType.body, color = c.textMuted)
             AppField("Email", vm.email, vm::onEmail, placeholder = "ten@email.com", keyboardType = KeyboardType.Email,
@@ -202,13 +201,11 @@ fun LockScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { LockViewModel(auth) }
     Column(
-        Modifier.fillMaxSize().background(c.surface).padding(horizontal = 24.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().background(c.bg).padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(48.dp))
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Lock, null, tint = c.onDeep, modifier = Modifier.size(32.dp))
-        }
+        GradientMark(Icons.Rounded.Lock, 72.dp)
         Spacer(Modifier.height(16.dp))
         Text("Nhập mã PIN", style = AppType.titleScreen.copy(fontSize = 24.sp, lineHeight = 32.sp), color = c.text)
         Spacer(Modifier.height(8.dp))
@@ -233,7 +230,7 @@ fun LockScreen() {
                     for (k in r) {
                         Box(
                             Modifier.size(76.dp).clip(CircleShape)
-                                .background(if (k == "fp" || k == "del") Color.Transparent else c.containerHigh)
+                                .background(if (k == "fp" || k == "del") Color.Transparent else c.card)
                                 .clickable {
                                     when (k) {
                                         "del" -> vm.delete()

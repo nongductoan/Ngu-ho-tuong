@@ -2,6 +2,11 @@
 
 package com.example.myapp.ui.screens
 
+import com.example.myapp.domain.FinanceDate
+import androidx.compose.material.icons.rounded.NorthEast
+import com.example.myapp.ui.HeroStat
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -12,7 +17,6 @@ import com.example.myapp.ui.navigation.Route
 import com.example.myapp.ui.viewmodel.appViewModel
 import com.example.myapp.ui.icon
 import com.example.myapp.ui.viewmodel.PlanViewModel
-import com.example.myapp.ui.viewmodel.WalletsViewModel
 import com.example.myapp.ui.viewmodel.CategoriesViewModel
 import com.example.myapp.ui.viewmodel.SecurityViewModel
 import com.example.myapp.ui.IconBadge
@@ -96,6 +100,18 @@ fun PlanScreen() {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Segmented(listOf("Ngân sách", "Mục tiêu tiết kiệm"), seg) { vm.segment = it }
                 if (seg == 0) {
+                    val st = monthData.budgetStatuses()
+                    val limit = st.sumOf { it.limit }
+                    val used = st.sumOf { it.used }
+                    AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                        Text("Ngân sách tháng ${FinanceDate.month(today)} · ${st.size} danh mục", style = AppType.labelLarge, color = c.onHero)
+                        Text(limit.vnd(), style = AppType.amountL, color = c.onHero, maxLines = 1)
+                        Spacer(Modifier.height(16.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HeroStat(Icons.Rounded.NorthEast, "Đã chi", used.vnd(), Modifier.weight(1f))
+                            HeroStat(Icons.Rounded.Savings, if (used > limit) "Vượt" else "Còn lại", (if (used > limit) used - limit else limit - used).vnd(), Modifier.weight(1f))
+                        }
+                    }
                     if (data.budgets.isEmpty()) {
                         Text(
                             "Chưa có ngân sách. Bấm + để thêm.",
@@ -140,17 +156,13 @@ fun PlanScreen() {
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 } else {
-                    AppCard(fill = c.container) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            IconBadge(Icons.Rounded.Savings, Tone.Primary)
-                            Column(Modifier.weight(1f)) {
-                                Text("Đã tiết kiệm", style = AppType.caption, color = c.textMuted)
-                                Text(data.totalSaved.vnd(), style = AppType.titleScreen, color = c.text)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Mục tiêu", style = AppType.caption, color = c.textMuted)
-                                Text(data.goals.sumOf { it.target }.vnd(), style = AppType.bodyBold, color = c.text)
-                            }
+                    AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                        Text("Đã tiết kiệm · ${data.goals.size} mục tiêu", style = AppType.labelLarge, color = c.onHero)
+                        Text(data.goals.sumOf { it.saved }.vnd(), style = AppType.amountL, color = c.onHero, maxLines = 1)
+                        Spacer(Modifier.height(16.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HeroStat(Icons.Rounded.Flag, "Mục tiêu", data.goals.sumOf { it.target }.vnd(), Modifier.weight(1f))
+                            HeroStat(Icons.Rounded.Savings, "Còn thiếu", data.goals.sumOf { (it.target - it.saved).coerceAtLeast(0L) }.vnd(), Modifier.weight(1f))
                         }
                     }
                     if (data.goals.isEmpty()) {
@@ -234,10 +246,10 @@ fun PlanScreen() {
                             }
                         }
                     }
-                    AppCard(fill = c.container) {
+                    AppCard(fill = c.primaryTint, radius = 16.dp) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Rounded.Info, null, tint = c.textMuted, modifier = Modifier.size(20.dp))
-                            Text("Tiền nạp vào mục tiêu được chuyển khỏi ví nhưng không tính là khoản chi trong báo cáo.", style = AppType.body, color = c.textMuted)
+                            Icon(Icons.Rounded.Info, null, tint = c.onTint, modifier = Modifier.size(20.dp))
+                            Text("Tiền nạp vào mục tiêu được chuyển khỏi ví nhưng không tính là khoản chi trong báo cáo.", style = AppType.body, color = c.onTint)
                         }
                     }
                 }
@@ -565,49 +577,6 @@ fun PlanScreen() {
     }
 }
 
-// ---------------- S18 Ví ----------------
-@Composable
-fun WalletsScreen() {
-    val c = AppTheme.colors
-    val nav = LocalNav.current
-    val vm = appViewModel { WalletsViewModel(finance) }
-    val data by vm.data.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize()) {
-            TopBar("Ví và tài khoản", onBack = { nav.pop() })
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                AppCard(fill = c.primaryDeep, radius = 28.dp, padding = 20.dp) {
-                    Text("Tổng số dư", style = AppType.label, color = c.onDeep)
-                    Text(data.totalBalance.vnd(), style = AppType.amountL, color = c.onDeep)
-                }
-                AppCard(padding = 0.dp) {
-                    data.wallets.forEachIndexed { i, w ->
-                        ListRow(w.icon, w.name, null, Tone.Info) { Text(w.balance.vnd(), style = AppType.bodyBold, color = c.text) }
-                    }
-                }
-                AppButton("Chuyển tiền giữa các ví", { nav.push(Route.AddTxn(TxType.TRANSFER)) }, style = BtnStyle.Secondary)
-            }
-        }
-        AppFab({ vm.adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp), "Thêm ví")
-    }
-    if (vm.adding) {
-        AlertDialog(
-            onDismissRequest = { vm.adding = false },
-            title = { Text("Thêm ví") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppField("Tên ví", vm.name, { vm.name = it }, placeholder = "Ví dụ: ZaloPay")
-                    AppField("Số dư ban đầu (đ)", vm.balance, vm::onBalance, keyboardType = KeyboardType.Number, placeholder = "0")
-                }
-            },
-            confirmButton = {
-                TextButton({ vm.save() }) { Text("Lưu") }
-            },
-            dismissButton = { TextButton({ vm.adding = false }) { Text("Hủy") } },
-        )
-    }
-}
-
 // ---------------- S19 Danh mục ----------------
 @Composable
 fun CategoriesScreen() {
@@ -741,9 +710,24 @@ fun SecurityScreen() {
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Bảo mật", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(c.card), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Lock, null, tint = c.primary)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Khóa ứng dụng", style = AppType.labelLarge, color = c.onHero)
+                        Text(if (settings.pinEnabled) "Đang bật" else "Đang tắt", style = AppType.titleScreen, color = c.onHero)
+                        Text(
+                            when { !settings.pinEnabled -> "Ai cầm máy cũng mở được app"; settings.biometricEnabled -> "Mã PIN hoặc vân tay"; else -> "Chỉ dùng mã PIN" },
+                            style = AppType.body, color = c.onHero,
+                        )
+                    }
+                }
+            }
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.Lock, "Khóa ứng dụng bằng mã PIN", "Hỏi mã PIN mỗi khi mở ứng dụng", Tone.Plain) { SwitchRow(settings.pinEnabled) { vm.setPin(it) } }
-                ListRow(Icons.Rounded.Fingerprint, "Mở khóa bằng vân tay", if (settings.pinEnabled) "Dùng sinh trắc học thay cho PIN" else "Bật mã PIN trước", Tone.Plain) {
+                ListRow(Icons.Rounded.Lock, "Khóa ứng dụng bằng mã PIN", "Hỏi mã PIN mỗi khi mở ứng dụng", Tone.Info) { SwitchRow(settings.pinEnabled) { vm.setPin(it) } }
+                ListRow(Icons.Rounded.Fingerprint, "Mở khóa bằng vân tay", if (settings.pinEnabled) "Dùng sinh trắc học thay cho PIN" else "Bật mã PIN trước", Tone.Info) {
                     SwitchRow(settings.biometricEnabled) { vm.setBiometric(it) }
                 }
             }

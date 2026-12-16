@@ -39,12 +39,36 @@ import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.GroupInviteRepository
 import com.example.myapp.data.InviteCode
 import com.example.myapp.data.InviteInbox
+import com.example.myapp.ui.viewmodel.OnlineDetailState
+import com.example.myapp.ui.viewmodel.OnlineGroupDetailViewModel
+import com.example.myapp.data.SharedGroup
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
 
 private class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
     override fun update(change: (FinanceData) -> FinanceData) = data.update(change)
     override suspend fun openUser(session: Session) = Unit
     override suspend fun closeUser() = Unit
+}
+
+private class DetailGroups : SharedGroupRepository {
+    val state = MutableStateFlow<SharedGroupsState>(
+        SharedGroupsState.Loading
+    )
+
+    var calls = 0
+
+    override fun observeMyGroups(): MutableStateFlow<SharedGroupsState> {
+        calls++
+        return state
+    }
+
+    override suspend fun createGroup(
+        name: String
+    ): String? = null
 }
 
 private class FakeInvites : GroupInviteRepository {
@@ -1089,6 +1113,243 @@ class ViewModelTest {
                 )
             )
         }
+    }
+
+    private val onlineGroup = SharedGroup(
+        id = "g",
+
+        name = "Du lịch",
+
+        ownerUid = "a",
+
+        memberUids = listOf(
+            "c",
+            "b",
+            "a"
+        )
+    )
+
+    private fun asMember() = FakeAuth().apply {
+        session.value = Session(
+            "b",
+            "B",
+            "b@example.test"
+        )
+    }
+
+    @Test
+    fun detailSelectsByIdAndOrdersOwnerThenViewer() = runTest {
+        val repo = DetailGroups()
+
+        repo.state.value = SharedGroupsState.Success(
+            listOf(
+                onlineGroup.copy(id = "other"),
+                onlineGroup
+            )
+        )
+
+        val vm = OnlineGroupDetailViewModel(
+            "g",
+            repo,
+            asMember()
+        )
+
+        val states = mutableListOf<OnlineDetailState>()
+
+        backgroundScope.launch {
+            vm.detail.collect {
+                states.add(it)
+            }
+        }
+
+        runCurrent()
+
+        val detail = states.last() as OnlineDetailState.Ready
+
+        assertEquals("g", detail.group.id)
+
+        assertEquals("b", detail.viewerUid)
+
+        assertEquals(
+            listOf("a", "b", "c"),
+            detail.members
+        )
+    }
+
+    @Test
+    fun detailUpdatesAndHidesRemovedGroup() = runTest {
+        val repo = DetailGroups()
+
+        val vm = OnlineGroupDetailViewModel(
+            "g",
+            repo,
+            asMember()
+        )
+
+        var state: OnlineDetailState =
+            OnlineDetailState.Loading
+
+        backgroundScope.launch {
+            vm.detail.collect {
+                state = it
+            }
+        }
+
+        runCurrent()
+
+        assertEquals(
+            OnlineDetailState.Loading,
+            state
+        )
+
+        repo.state.value = SharedGroupsState.Success(
+            listOf(onlineGroup)
+        )
+
+        runCurrent()
+
+        assertEquals(
+            3,
+            (state as OnlineDetailState.Ready).members.size
+        )
+
+        val larger = onlineGroup.copy(
+            memberUids = onlineGroup.memberUids + "d"
+        )
+
+        repo.state.value = SharedGroupsState.Success(
+            listOf(larger)
+        )
+
+        runCurrent()
+
+        assertEquals(
+            4,
+            (state as OnlineDetailState.Ready).members.size
+        )
+
+        repo.state.value = SharedGroupsState.Success(
+            emptyList()
+        )
+
+        runCurrent()
+
+        assertEquals(
+            OnlineDetailState.Unavailable,
+            state
+        )
+    }
+
+    @Test
+    fun detailClearsOnAccountSwitchAndLogout() = runTest {
+        val repo = DetailGroups()
+
+        val auth = asMember()
+
+        repo.state.value = SharedGroupsState.Success(
+            listOf(onlineGroup)
+        )
+
+        val vm = OnlineGroupDetailViewModel(
+            "g",
+            repo,
+            auth
+        )
+
+        var state: OnlineDetailState =
+            OnlineDetailState.Loading
+
+        backgroundScope.launch {
+
+            vm.detail.collect {
+                state = it
+            }
+        }
+
+        runCurrent()
+
+        assertTrue(
+            state is OnlineDetailState.Ready
+        )
+
+        auth.session.value = Session(
+            "outsider",
+            "D",
+            "d@example.test"
+        )
+
+        runCurrent()
+
+        assertEquals(
+            OnlineDetailState.Unavailable,
+            state
+        )
+
+        auth.session.value = null
+
+        runCurrent()
+
+        assertEquals(
+            OnlineDetailState.SignedOut,
+            state
+        )
+    }
+
+    @Test
+    fun detailWaitsForServerAndCanRetry() = runTest {
+        val repo = DetailGroups()
+
+        val vm = OnlineGroupDetailViewModel(
+            "g",
+            repo,
+            asMember()
+        )
+
+        var state: OnlineDetailState =
+            OnlineDetailState.Loading
+
+        backgroundScope.launch {
+
+            vm.detail.collect {
+                state = it
+            }
+        }
+
+        repo.state.value =
+            SharedGroupsState.WaitingForServer
+
+        runCurrent()
+
+        assertEquals(
+            OnlineDetailState.Waiting,
+            state
+        )
+
+        repo.state.value =
+            SharedGroupsState.Error("Lỗi mạng")
+
+        runCurrent()
+
+        assertEquals(
+            OnlineDetailState.Error("Lỗi mạng"),
+            state
+        )
+
+        vm.retry()
+
+        runCurrent()
+
+        assertEquals(2, repo.calls)
+
+        repo.state.value = SharedGroupsState.Success(
+            listOf(onlineGroup)
+        )
+
+        runCurrent()
+
+        assertTrue(
+            state is OnlineDetailState.Ready
+        )
     }
 
 }

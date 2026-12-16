@@ -32,6 +32,6 @@ fun MyAppTheme(
 ) {
     val c = if (darkTheme) DarkAppColors else LightAppColors
     CompositionLocalProvider(LocalAppColors provides c) {
-        MaterialTheme(colorScheme = c.toScheme(), typography = Typography, content = content)
+        MaterialTheme(colorScheme = c.toScheme(), typography = Typography, shapes = AppShapes, content = content)
     }
 }

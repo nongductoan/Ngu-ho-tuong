@@ -1,5 +1,23 @@
 package com.example.myapp.ui.screens
 
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Download
+import com.example.myapp.ui.IncomeExpenseChart
+import com.example.myapp.ui.PillToggle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.myapp.ui.PastelBadge
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,8 +70,12 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,6 +95,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.Route
@@ -80,6 +103,7 @@ import com.example.myapp.ui.viewmodel.appViewModel
 import com.example.myapp.domain.BudgetStatus
 import com.example.myapp.domain.Catalog
 import com.example.myapp.ui.icon
+import com.example.myapp.ui.toneColors
 import com.example.myapp.ui.viewmodel.OverviewViewModel
 import com.example.myapp.ui.viewmodel.ReportViewModel
 import com.example.myapp.ui.viewmodel.TransactionsViewModel
@@ -94,6 +118,7 @@ import com.example.myapp.ui.AppFab
 import com.example.myapp.ui.AppIconButton
 import com.example.myapp.ui.AppProgress
 import com.example.myapp.ui.BtnStyle
+import com.example.myapp.ui.HeroStat
 import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.SectionHeader
@@ -140,20 +165,28 @@ fun MainScreen() {
                 3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
             }
         }
-        NavigationBar(containerColor = c.container, tonalElevation = 0.dp) {
-            tabs.forEachIndexed { i, t ->
+        NavigationBar(containerColor = c.card, tonalElevation = 0.dp) {
+            @Composable
+            fun item(i: Int) {
+                val t = tabs[i]
                 val on = nav.tab == i
                 NavigationBarItem(
                     selected = on,
                     onClick = { nav.tab = i },
                     icon = { Icon(if (on) t.selectedIcon else t.icon, null) },
-                    label = { Text(t.label, style = AppType.labelMedium, maxLines = 1) },
+                    label = {
+                        val d = LocalDensity.current
+                        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.3f))) {
+                            Text(t.label, style = AppType.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false)
+                        }
+                    },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = c.onTint, selectedTextColor = c.text, indicatorColor = c.primaryTint,
+                        selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = Color.Transparent,
                         unselectedIconColor = c.textMuted, unselectedTextColor = c.textMuted,
                     ),
                 )
             }
+            tabs.indices.forEach { item(it) }
         }
     }
 }
@@ -169,105 +202,74 @@ fun OverviewScreen() {
     val hide = settings.hideBalance
     val today = rememberToday()
     val currentMonth = FinanceDate.month(today)
-    val monthData = remember(data, today) {
-        data.forMonth(today)
-    }
+    val monthData = remember(data, today) { data.forMonth(today) }
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val greeting = when (hour) { in 5..10 -> "Chào buổi sáng"; in 11..13 -> "Chào buổi trưa"; in 14..17 -> "Chào buổi chiều"; else -> "Chào buổi tối" }
     Column(Modifier.fillMaxSize()) {
-        // Top app bar: avatar + lời chào + tìm kiếm + thông báo
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(c.tertiaryContainer), contentAlignment = Alignment.Center) {
-                Text(vm.userName.take(1).uppercase(), style = AppType.titleCard, color = c.onTertiaryContainer)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "${FinanceDate.dayOfWeek(today)}, ${FinanceDate.format(today)}",
-                    style = AppType.label,
-                    color = c.textMuted
-                )
-                Text(
-                    "Xin chào, ${vm.firstName}",
-                    style = AppType.titleCard, color = c.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row {
-                AppIconButton(Icons.Rounded.Search, "Tìm giao dịch", { nav.tab = 2 })
-                AppIconButton(Icons.Rounded.Notifications, "Thông báo", {})
-            }
-        }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            // Thẻ số dư (primaryContainer, bo 28)
-            AppCard(fill = c.primaryDeep, radius = 28.dp, padding = 20.dp) {
+            val pad = Modifier.padding(horizontal = 16.dp)
+            // Đầu màn: ảnh đại diện + lời chào + tên, hai nút bên phải
+            Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
+                    Text(vm.userName.take(1).uppercase(), style = AppType.titleCard, color = c.onDeep)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(greeting, style = AppType.label, color = c.textMuted)
+                    Text(vm.userName, style = AppType.titleScreen, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                AppIconButton(Icons.Rounded.Search, "Tìm giao dịch", { nav.tab = 2 }, tint = c.text)
+                AppIconButton(Icons.Rounded.Notifications, "Thông báo", {}, tint = c.text)
+            }
+            // Thẻ số dư chuyển màu, khay thao tác trắng bên trong
+            AppCard(pad, fill = c.hero, radius = 28.dp, padding = 20.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tổng số dư · ${data.wallets.size} ví", style = AppType.labelLarge, color = c.onDeep, modifier = Modifier.weight(1f))
+                    Text("Tổng số dư · ${data.wallets.size} ví", style = AppType.labelLarge, color = c.onHero, modifier = Modifier.weight(1f))
                     AppIconButton(
                         if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         if (hide) "Hiện số dư" else "Ẩn số dư",
-                        { vm.toggleHideBalance() }, tint = c.onDeep,
+                        { vm.toggleHideBalance() }, tint = c.onHero,
                     )
                 }
-                Text(if (hide) "••••••••" else data.totalBalance.vnd(), style = AppType.amountL, color = c.onDeep)
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniStat(
-                        Icons.Rounded.SouthWest,
-                        "Thu tháng $currentMonth",
-                        if (hide) "••••"
-                        else monthData.monthIncome.vndSigned(true),
-                        Tone.Primary,
-                        c.primary,
-                        Modifier.weight(1f)
-                    )
-                    MiniStat(
-                        Icons.Rounded.NorthEast,
-                        "Chi tháng $currentMonth",
-                        if (hide) "••••"
-                        else monthData.monthExpense.vndSigned(false),
-                        Tone.Expense,
-                        c.expense,
-                        Modifier.weight(1f)
-                    )
+                Text(if (hide) "••••••••" else data.totalBalance.vnd(), style = AppType.amountL, color = c.onHero)
+                Spacer(Modifier.height(20.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(vertical = 12.dp)) {
+                    HeroAction(Icons.Rounded.NorthEast, "Thêm chi", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
+                    HeroAction(Icons.Rounded.SouthWest, "Thêm thu", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.INCOME)) }
+                    HeroAction(Icons.Rounded.SwapHoriz, "Chuyển ví", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
                 }
             }
-            // Thao tác nhanh
-            Row(Modifier.fillMaxWidth()) {
-                QuickAction(Icons.Rounded.NorthEast, "Thêm chi", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
-                QuickAction(Icons.Rounded.SouthWest, "Thêm thu", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.INCOME)) }
-                QuickAction(Icons.Rounded.SwapHoriz, "Chuyển ví", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
-                QuickAction(Icons.Rounded.DocumentScanner, "Quét hóa đơn", Modifier.weight(1f)) { nav.push(Route.Scan) }
+            // Thu / chi tháng: hai thẻ trắng
+            Row(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MonthStat(Icons.Rounded.SouthWest, 4, "Thu tháng $currentMonth", if (hide) "••••" else monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
+                MonthStat(Icons.Rounded.NorthEast, 7, "Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
             }
-            // Ví
-            Column {
-                SectionHeader("Ví của tôi", "Quản lý") { nav.push(Route.Wallets) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (w in data.wallets.take(3)) {
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.card).clickable { nav.push(Route.Wallets) }.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            IconBadge(w.icon, Tone.Info, 32.dp)
-                            Column {
-                                Text(w.name, style = AppType.label, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(if (hide) "••••" else w.balance.vnd().removeSuffix(" đ"), style = AppType.bodyBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+            // Tiện ích: lưới 4 cột biểu tượng tròn màu nhạt
+            Column(pad) {
+                SectionHeader("Tiện ích")
+                val items = listOf(
+                    Triple(Icons.Rounded.AccountBalanceWallet, "Ví") { nav.push(Route.Wallets) },
+                    Triple(Icons.Rounded.Savings, "Ngân sách") { nav.push(Route.Plan) },
+                    Triple(Icons.Rounded.Flag, "Tiết kiệm") { nav.push(Route.Plan) },
+                    Triple(Icons.Rounded.Groups, "Chia nhóm") { nav.tab = 3 },
+                    Triple(Icons.Rounded.BarChart, "Báo cáo") { nav.tab = 1 },
+                    Triple(Icons.Rounded.Category, "Danh mục") { nav.push(Route.Categories) },
+                    Triple(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch") { nav.tab = 2 },
+                    Triple(Icons.Rounded.Lock, "Bảo mật") { nav.push(Route.Security) },
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    items.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { (icon, label, go) -> ServiceItem(icon, label, Modifier.weight(1f), go) }
                         }
                     }
                 }
             }
             // Ngân sách
-            Column {
-                SectionHeader(
-                    "Ngân sách tháng $currentMonth",
-                    "Xem tất cả"
-                ) {
-                    nav.push(Route.Plan)
-                }
+            Column(pad) {
+                SectionHeader("Ngân sách tháng $currentMonth", "Xem tất cả") { nav.push(Route.Plan) }
                 AppCard {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         for (status in monthData.budgetStatuses()) {
@@ -277,7 +279,7 @@ fun OverviewScreen() {
                 }
             }
             // Gần đây
-            Column {
+            Column(pad) {
                 SectionHeader("Giao dịch gần đây", "Xem tất cả") { nav.tab = 2 }
                 AppCard(padding = 0.dp) {
                     Spacer(Modifier.height(8.dp))
@@ -290,31 +292,46 @@ fun OverviewScreen() {
 }
 
 @Composable
-private fun MiniStat(icon: ImageVector, label: String, value: String, tone: Tone, valueColor: Color, modifier: Modifier) {
+private fun HeroAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = AppTheme.colors
-    Row(
-        modifier.clip(RoundedCornerShape(16.dp)).background(c.containerLowest).padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        IconBadge(icon, tone, 32.dp)
+        Box(Modifier.size(44.dp).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.primary)
+        }
+        Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+@Composable
+private fun MonthStat(icon: ImageVector, tone: Int, label: String, value: String, modifier: Modifier) {
+    val c = AppTheme.colors
+    val (bg, fg) = c.pastels[tone] // 4 = xanh lá (thu), 7 = đỏ nhạt (chi)
+    Row(
+        modifier.clip(RoundedCornerShape(20.dp)).background(c.card).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+        }
         Column {
-            Text(label, style = AppType.caption, color = c.textMuted, maxLines = 1)
-            Text(value, style = AppType.bodyBold, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
+            Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ServiceItem(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = AppTheme.colors
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(width = 64.dp, height = 56.dp).clip(RoundedCornerShape(16.dp)).background(c.primaryTint), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c.onTint)
-        }
-        Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 1)
+        PastelBadge(icon, label, 56.dp)
+        Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -351,7 +368,7 @@ fun BudgetRow(budget: BudgetStatus) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconBadge(cat.icon, tone)
+            PastelBadge(cat.icon, cat.id)
             Column(Modifier.weight(1f)) {
                 Text(cat.name, style = AppType.bodyBold, color = c.text)
                 Text("${used.vnd().removeSuffix(" đ")} / ${limit.vnd()}", style = AppType.label, color = c.textMuted, maxLines = 1)
@@ -366,182 +383,102 @@ fun BudgetRow(budget: BudgetStatus) {
 @Composable
 fun ReportScreen() {
     val c = AppTheme.colors
+    val nav = LocalNav.current
     val vm = appViewModel { ReportViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
-    val range = remember(
-        today,
-        vm.period,
-        vm.offset
-    ) {
-        vm.getRange(today)
-    }
-    val reportData = remember(data, range) {
-        vm.getReportData(data, range)
-    }
+    val range = remember(today, vm.period, vm.offset) { vm.getRange(today) }
+    val reportData = remember(data, range) { vm.getReportData(data, range) }
     val reportTitle = vm.getTitle(range)
     val parts = reportData.expenseByCategory()
     val income = reportData.totalIncome
     val total = reportData.totalExpense
     val remaining = reportData.netIncome
-    val monthlyExpenses = remember(
-        data,
-        today,
-        vm.period,
-        vm.offset
-    ) {
-        vm.getMonthlyExpenses(data, today)
-    }
-
-    val comparison = remember(
-        data,
-        today,
-        vm.period,
-        vm.offset
-    ) {
-        vm.getExpenseComparison(data, today)
-    }
-
+    val monthlyExpenses = remember(data, today, vm.period, vm.offset) { vm.getMonthlyExpenses(data, today) }
+    val comparison = remember(data, today, vm.period, vm.offset) { vm.getExpenseComparison(data, today) }
     val previousPeriodLabel = when (vm.period) {
         ReportPeriod.WEEK -> "tuần trước"
         ReportPeriod.MONTH -> "tháng trước"
         ReportPeriod.YEAR -> "năm trước"
     }
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
+    val s = remember(reportData, range, vm.period, today) { vm.series(reportData, range, today) }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Báo cáo")
+        TopBar("Báo cáo", actions = { AppIconButton(Icons.Rounded.Download, "Xuất báo cáo", {}, tint = c.text, filled = true) })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Segmented(
                 options = vm.periods.map { it.label },
                 selected = vm.period.ordinal,
-                onSelect = { index ->
-                    vm.selectPeriod(index)
-                }
+                onSelect = { index -> vm.selectPeriod(index) },
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                AppIconButton(
-                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    desc = "Kỳ trước",
-                    onClick = {
-                        vm.previousPeriod()
-                    }
-                )
-
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AppIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Kỳ trước", { vm.previousPeriod() }, tint = c.text, filled = true)
                 Text(
-                    text = reportTitle,
-                    style = AppType.titleCard,
-                    color = c.text,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            vm.resetPeriod()
-                        }
+                    text = reportTitle, style = AppType.titleCard, color = c.text, textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clickable { vm.resetPeriod() },
                 )
-
-                androidx.compose.material3.IconButton(
-                    onClick = {
-                        vm.nextPeriod()
-                    },
-                    enabled = vm.canGoNext
-                ) {
-                    Icon(
-                        imageVector =
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Kỳ sau"
+                AppIconButton(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Kỳ sau", { vm.nextPeriod() },
+                    tint = if (vm.canGoNext) c.text else c.outlineStrong, filled = true,
+                )
+            }
+            // Thẻ biểu đồ: tiêu đề, biểu đồ, chú thích + đổi kiểu
+            AppCard(radius = 24.dp, padding = 16.dp) {
+                Column {
+                    Text("Biểu đồ thu chi", style = AppType.titleCard, color = c.text)
+                    Text(
+                        if (remaining >= 0) "Còn lại ${remaining.vnd()}" else "Thâm hụt ${(-remaining).vnd()}",
+                        style = AppType.label, color = if (remaining >= 0) c.textMuted else c.expense,
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                IncomeExpenseChart(s.labels, s.income, s.expense, bars = vm.chartStyle == 1, upTo = s.pastCount)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LegendDot(c.primary, "Thu nhập")
+                    Spacer(Modifier.width(16.dp))
+                    LegendDot(c.expense, "Chi tiêu")
+                    Spacer(Modifier.weight(1f))
+                    ChartToggle(Icons.AutoMirrored.Rounded.ShowChart, "Biểu đồ đường", vm.chartStyle == 0) { vm.chartStyle = 0 }
+                    ChartToggle(Icons.Rounded.BarChart, "Biểu đồ cột", vm.chartStyle == 1) { vm.chartStyle = 1 }
+                }
             }
-            AppCard(fill = c.container) {
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-
-                    Column(
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            "Thu",
-                            style = AppType.label,
-                            color = c.textMuted
-                        )
-
-                        Text(
-                            income.vndSigned(true),
-                            style = AppType.bodyBold,
-                            color = c.primary
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            "Chi",
-                            style = AppType.label,
-                            color = c.textMuted
-                        )
-
-                        Text(
-                            total.vndSigned(false),
-                            style = AppType.bodyBold,
-                            color = c.expense
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Text(
-                            if (remaining >= 0) "Còn lại"
-                            else "Thâm hụt",
-                            style = AppType.label,
-                            color = c.textMuted
-                        )
-
-                        Text(
-                            remaining.vnd(),
-                            style = AppType.bodyBold,
-                            color = if (remaining >= 0) {
-                                c.text
-                            } else {
-                                c.expense
-                            }
-                        )
-                    }
+            // Tổng thu / chi trong kỳ
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SumCard(Icons.Rounded.SouthWest, c.pastels[2], income.vnd(), "Thu nhập", Modifier.weight(1f))
+                SumCard(Icons.Rounded.NorthEast, c.pastels[7], total.vnd(), "Chi tiêu", Modifier.weight(1f))
+            }
+            // Giao dịch trong kỳ, lọc theo thu hoặc chi
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionHeader("Giao dịch", "Xem tất cả") { nav.tab = 2 }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PillToggle("Thu nhập", vm.listType == TxType.INCOME, Modifier.weight(1f)) { vm.listType = TxType.INCOME }
+                    PillToggle("Chi tiêu", vm.listType == TxType.EXPENSE, Modifier.weight(1f)) { vm.listType = TxType.EXPENSE }
+                }
+                val list = reportData.recentFirst.filter { it.type == vm.listType }
+                if (list.isEmpty()) {
+                    Text(
+                        "Không có khoản ${if (vm.listType == TxType.INCOME) "thu" else "chi"} nào trong kỳ này.",
+                        style = AppType.body, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                    )
+                } else {
+                    list.take(5).forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets) } }
                 }
             }
             AppCard {
                 Text("Chi theo danh mục", style = AppType.titleCard, color = c.text)
-
                 if (total <= 0L) {
-
                     Spacer(Modifier.height(16.dp))
-
                     Text(
-                        text = "Chưa có khoản chi trong kỳ này",
-                        style = AppType.body,
-                        color = c.textMuted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
+                        text = "Chưa có khoản chi trong kỳ này", style = AppType.body, color = c.textMuted,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
-
                     Spacer(Modifier.height(16.dp))
-
                     return@AppCard
                 }
-
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.size(180.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(180.dp)) {
@@ -574,78 +511,26 @@ fun ReportScreen() {
                 }
             }
             AppCard {
-                Text(
-                    "Chi tiêu 6 tháng gần nhất",
-                    style = AppType.titleCard,
-                    color = c.text
-                )
-
+                Text("Chi tiêu 6 tháng gần nhất", style = AppType.titleCard, color = c.text)
                 Spacer(Modifier.height(16.dp))
-
-                val maxExpense = monthlyExpenses
-                    .maxOfOrNull { it.amount }
-                    ?: 0L
-
+                val maxExpense = monthlyExpenses.maxOfOrNull { it.amount } ?: 0L
                 if (maxExpense == 0L) {
-
-                    Text(
-                        text = "Chưa có dữ liệu chi tiêu",
-                        style = AppType.body,
-                        color = c.textMuted
-                    )
-
+                    Text(text = "Chưa có dữ liệu chi tiêu", style = AppType.body, color = c.textMuted)
                 } else {
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         monthlyExpenses.forEach { item ->
-
-                            val ratio = item.amount.toFloat() /
-                                    maxExpense.toFloat()
-
+                            val ratio = item.amount.toFloat() / maxExpense.toFloat()
                             Column {
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement =
-                                        Arrangement.SpaceBetween
-                                ) {
-
-                                    Text(
-                                        text = "T${item.month}/${item.year}",
-                                        style = AppType.label,
-                                        color = c.textMuted
-                                    )
-
-                                    Text(
-                                        text = item.amount.vnd(),
-                                        style = AppType.bodyBold,
-                                        color = c.text
-                                    )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(text = "T${item.month}/${item.year}", style = AppType.label, color = c.textMuted)
+                                    Text(text = item.amount.vnd(), style = AppType.bodyBold, color = c.text)
                                 }
-
                                 Spacer(Modifier.height(6.dp))
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(c.primaryTint)
-                                ) {
-
+                                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)).background(c.primaryTint)) {
                                     if (item.amount > 0L) {
-
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(
-                                                    ratio.coerceIn(0f, 1f)
-                                                )
-                                                .height(8.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(c.primary)
+                                            Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).height(8.dp)
+                                                .clip(RoundedCornerShape(8.dp)).background(c.primary),
                                         )
                                     }
                                 }
@@ -654,83 +539,75 @@ fun ReportScreen() {
                     }
                 }
             }
-
-            AppCard(fill = c.container) {
-                Text(
-                    text = "So sánh chi tiêu",
-                    style = AppType.titleCard,
-                    color = c.text
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                Text(
-                    text = "Kỳ đang xem: ${comparison.current.vnd()}",
-                    style = AppType.body,
-                    color = c.text
-                )
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = "Kỳ trước: ${comparison.previous.vnd()}",
-                    style = AppType.body,
-                    color = c.textMuted
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                val percent = comparison.percentage
-
-                val message = when {
-
-                    comparison.isUnchanged ->
-                        "Chi tiêu không thay đổi so với $previousPeriodLabel."
-
-                    percent == null ->
-                        "Kỳ trước chưa phát sinh chi tiêu."
-
-                    comparison.isIncreased ->
-                        "Chi tiêu tăng %.1f%% so với $previousPeriodLabel."
-                            .format(abs(percent))
-
-                    else ->
-                        "Chi tiêu giảm %.1f%% so với $previousPeriodLabel."
-                            .format(abs(percent))
-                }
-
-                val messageColor = when {
-
-                    comparison.isUnchanged ->
-                        c.textMuted
-
-                    percent == null ->
-                        c.textMuted
-
-                    comparison.isIncreased ->
-                        c.expense
-
-                    else ->
-                        c.primary
-                }
-
-                Text(
-                    text = message,
-                    style = AppType.bodyBold,
-                    color = messageColor
-                )
-
-                if (vm.offset == 0) {
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Text(
-                        text = "Kỳ hiện tại chưa kết thúc. Số liệu được so sánh với toàn bộ kỳ trước.",
-                        style = AppType.caption,
-                        color = c.textMuted
-                    )
+            AppCard(fill = c.primaryTint) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Rounded.Lightbulb, null, tint = c.onTint)
+                    Column {
+                        Text("So sánh chi tiêu", style = AppType.titleCard, color = c.onTint)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Kỳ đang xem: ${comparison.current.vnd()}", style = AppType.body, color = c.onTint)
+                        Text("Kỳ trước: ${comparison.previous.vnd()}", style = AppType.body, color = c.onTint)
+                        Spacer(Modifier.height(8.dp))
+                        val percent = comparison.percentage
+                        Text(
+                            text = when {
+                                comparison.isUnchanged -> "Chi tiêu không thay đổi so với $previousPeriodLabel."
+                                percent == null -> "Kỳ trước chưa phát sinh chi tiêu."
+                                comparison.isIncreased -> "Chi tiêu tăng %.1f%% so với $previousPeriodLabel.".format(abs(percent))
+                                else -> "Chi tiêu giảm %.1f%% so với $previousPeriodLabel.".format(abs(percent))
+                            },
+                            style = AppType.bodyBold, color = c.onTint,
+                        )
+                        if (vm.offset == 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Kỳ hiện tại chưa kết thúc. Số liệu được so sánh với toàn bộ kỳ trước.",
+                                style = AppType.caption, color = c.onTint,
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Text(label, style = AppType.caption, color = AppTheme.colors.textMuted)
+    }
+}
+
+@Composable
+private fun ChartToggle(icon: ImageVector, desc: String, on: Boolean, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.RadioButton, onClickLabel = desc, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) c.primaryDeep else Color.Transparent), contentAlignment = Alignment.Center) {
+            Icon(icon, desc, tint = if (on) c.primary else c.textMuted, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SumCard(icon: ImageVector, tone: Pair<Color, Color>, value: String, label: String, modifier: Modifier) {
+    val c = AppTheme.colors
+    Row(
+        modifier.clip(RoundedCornerShape(20.dp)).background(c.card).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(tone.first), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(tone.second), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tone.first, modifier = Modifier.size(16.dp))
+            }
+        }
+        Column {
+            Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(label, style = AppType.caption, color = c.textMuted)
         }
     }
 }
@@ -769,46 +646,17 @@ fun TransactionsScreen() {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Tất cả", "Chi tiêu", "Thu nhập", "Chuyển ví").forEachIndexed { i, s -> AppChip(s, vm.filter == i) { vm.filter = i } }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AppCard(fill = c.container, padding = 12.dp) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Tháng $currentMonth · ${monthData.txns.size} giao dịch",
-                            style = AppType.caption,
-                            color = c.textMuted
-                        )
-                        Text(
-                            if (remaining >= 0) {
-                                "Còn lại ${remaining.vnd()}"
-                            } else {
-                                "Thâm hụt ${(-remaining).vnd()}"
-                            },
-                            style = AppType.bodyBold,
-                            color = c.text
-                        )
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.padding(end = 16.dp)
-                    ) {
-                        Text("Thu", style = AppType.caption, color = c.textMuted)
-                        Text(monthData.monthIncome.vndSigned(true),
-                            style = AppType.bodyBold, color = c.primary
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            "Chi",
-                            style = AppType.caption,
-                            color = c.textMuted
-                        )
-                        Text(
-                            monthData.monthExpense.vndSigned(false),
-                            style = AppType.bodyBold,
-                            color = c.expense
-                        )
-                    }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+                Text("Tháng $currentMonth · ${monthData.txns.size} giao dịch", style = AppType.labelLarge, color = c.onHero)
+                Text(
+                    if (remaining >= 0) "Còn lại ${remaining.vnd()}" else "Thâm hụt ${(-remaining).vnd()}",
+                    style = AppType.titleScreen, color = c.onHero,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroStat(Icons.Rounded.SouthWest, "Thu", monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
+                    HeroStat(Icons.Rounded.NorthEast, "Chi", monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
                 }
             }
             if (list.isEmpty()) {
@@ -824,9 +672,7 @@ fun TransactionsScreen() {
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
                     Text(if (sum >= 0) sum.vndSigned(true) else (-sum).vndSigned(false), style = AppType.labelMedium, color = c.textMuted)
                 }
-                AppCard(padding = 0.dp) {
-                    items.forEach { t -> TxnRow(t, data.wallets) { vm.toDelete = t } }
-                }
+                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets) { vm.toDelete = t } } }
             }
         }
     }
@@ -855,36 +701,41 @@ fun AccountScreen() {
     Column(Modifier.fillMaxSize()) {
         TopBar("Tài khoản")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppCard(fill = c.primaryDeep) {
+            AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(56.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
-                        Text(vm.name.take(1).uppercase(), style = AppType.titleScreen, color = c.onPrimary)
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(c.onHero.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Text(vm.name.take(1).uppercase(), style = AppType.titleScreen, color = c.onHero)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(vm.name, style = AppType.titleScreen, color = c.onDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(vm.email, style = AppType.body, color = c.onDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(vm.name, style = AppType.titleScreen, color = c.onHero, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(vm.email, style = AppType.body, color = c.onHero, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroStat(Icons.Rounded.AccountBalanceWallet, "Tổng số dư · ${data.wallets.size} ví", data.totalBalance.vnd(), Modifier.weight(1f))
+                    HeroStat(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch tháng 12", "${data.txns.size}", Modifier.weight(1f))
                 }
             }
             Row(
-                Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(c.containerHigh).padding(horizontal = 12.dp),
+                Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).height(32.dp).clip(CircleShape).background(c.card).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.CloudDone, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
                 Text("Đã đồng bộ lúc 09:41", style = AppType.labelLarge, color = c.textMuted)
             }
-            Text("Tài chính", style = AppType.labelMedium, color = c.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+            Text("Tài chính", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
                 ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
                 ListRow(Icons.Rounded.Category, "Danh mục", "${data.effectiveCategories.size} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
                 ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan) }, chev)
             }
-            Text("Bảo mật và hiển thị", style = AppType.labelMedium, color = c.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+            Text("Bảo mật và hiển thị", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.DarkMode, "Giao diện tối", if (settings.darkMode == null) "Theo hệ thống" else if (dark) "Đang bật" else "Đang tắt", Tone.Plain, { vm.setDarkMode(!dark) }) {
+                ListRow(Icons.Rounded.DarkMode, "Giao diện tối", if (settings.darkMode == null) "Theo hệ thống" else if (dark) "Đang bật" else "Đang tắt", Tone.Info, { vm.setDarkMode(!dark) }) {
                     Switch(checked = dark, onCheckedChange = { vm.setDarkMode(it) })
                 }
-                ListRow(Icons.Rounded.Lock, "Bảo mật", if (settings.pinEnabled) "Đã bật mã PIN" else "Chưa bật mã PIN", Tone.Plain, { nav.push(Route.Security) }, chev)
+                ListRow(Icons.Rounded.Lock, "Bảo mật", if (settings.pinEnabled) "Đã bật mã PIN" else "Chưa bật mã PIN", Tone.Info, { nav.push(Route.Security) }, chev)
             }
             Spacer(Modifier.height(8.dp))
 

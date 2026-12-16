@@ -20,6 +20,183 @@ service cloud.firestore {
 
     match /sharedGroups/{groupId} {
 
+      function member() {
+        return signedIn() && request.auth.uid in
+                        get(/databases/$(database)/documents/sharedGroups/$(groupId)).data.memberUids;
+      }
+
+      match /names/{uid} {
+        allow read: if member();
+
+        allow create, update: if member()
+
+            && uid == request.auth.uid
+
+            && request.resource.data.keys().hasOnly(['name'])
+
+            && request.resource.data.name is string
+
+            && request.resource.data.name.trim().size() > 0
+
+            && request.resource.data.name.size() <= 40;
+      }
+
+      match /payments/{pid} {
+        function next(d) {
+          let prev = d.sender + '_' + string(d.seq - 1);
+          return d.seq == 0 || get(
+              /databases/$(database)/documents/sharedGroups/$(groupId)/payments/$(prev)
+          ).data.status in [
+                'confirmed',
+                'rejected',
+                'cancelled',
+                'undo',
+                'reversed'
+          ];
+        }
+
+        function valid(d) {
+          let ids = get(
+              /databases/$(database)/documents/sharedGroups/$(groupId)
+          ).data.memberUids;
+
+          return d.keys().hasOnly([
+                'sender',
+                'receiver',
+                'amount',
+                'seq',
+                'status',
+                'createdAt'
+          ])
+              && d.sender == request.auth.uid
+
+              && d.receiver in ids
+
+              && d.receiver != d.sender
+
+              && d.amount is int
+
+              && d.amount > 0
+
+              && d.amount <= 999999999999
+
+              && d.status == 'pending'
+
+              && d.createdAt == request.time
+
+              && d.seq is int
+
+              && d.seq >= 0
+
+              && pid == d.sender + '_' + string(d.seq)
+
+              && next(d);
+        }
+
+        function canResolve(old, d) {
+          let sender = request.auth.uid == old.sender;
+
+          let receiver = request.auth.uid == old.receiver;
+
+          let ids = get(/databases/$(database)/documents/sharedGroups/$(groupId)).data.memberUids;
+
+          return d.diff(old).affectedKeys().hasOnly(['status', 'resolvedAt'])
+              && d.resolvedAt == request.time
+              && (
+                    (old.status == 'pending'
+                        && (
+                              (receiver && d.status in ['confirmed', 'rejected']) || (sender && d.status == 'cancelled')
+                        )
+                    )
+                          || (old.status == 'confirmed' && receiver && old.sender in ids && d.status == 'undo')
+                          || (old.status == 'undo'
+                              && (
+                                  (sender && d.status == 'reversed') || ((sender || receiver) && d.status == 'confirmed')
+                              )
+                          )
+              );
+        }
+
+        allow read: if member();
+
+        allow create: if member()
+            && valid(request.resource.data);
+
+        allow update: if member()
+            && canResolve(
+                    resource.data,
+                        request.resource.data
+            );
+
+        allow delete: if false;
+      }
+
+      match /expenses/{expenseId} {
+
+        function validExpense(d) {
+
+          let ids = get(
+              /databases/$(database)/documents/sharedGroups/$(groupId)
+          ).data.memberUids;
+
+          return d.keys().hasOnly([
+                'title',
+                'amount',
+                'paidBy',
+                'participants',
+                'author',
+                'createdAt'
+          ])
+
+              && d.author == request.auth.uid
+
+              && d.createdAt == request.time
+
+              && d.title is string
+
+              && d.title.trim().size() > 0
+
+              && d.title.size() <= 100
+
+              && d.amount is int
+
+              && d.amount > 0
+
+              && d.amount <= 999999999999
+
+              && d.paidBy in ids
+
+              && d.participants is list
+
+              && d.participants.size() > 0
+
+              && d.participants.toSet().size()
+                  == d.participants.size()
+
+              && ids.hasAll(d.participants);
+        }
+
+        allow read: if member();
+
+        allow create: if member()
+            && validExpense(request.resource.data);
+
+        allow update: if member()
+            && resource.data.author == request.auth.uid
+
+            && !('voidedAt' in resource.data)
+
+                && request.resource.data
+                .diff(resource.data)
+                .affectedKeys()
+                .hasOnly(['voidedAt'])
+
+                && request.resource.data.voidedAt
+                    == request.time;
+
+        allow delete: if false;
+      }
+
       // Chỉ thành viên được đọc nhóm
       allow get, list: if signedIn()
           && request.auth.uid in resource.data.memberUids;
@@ -79,6 +256,27 @@ service cloud.firestore {
 
                 && !existsAfter(path);
       }
+
+      function leaving(old, d) {
+        let uid = request.auth.uid;
+
+        let empty = [''].removeAll(['']);
+        let history = old.get('ledgerUids', empty);
+
+        return uid in old.memberUids
+            && uid != old.ownerUid
+            && d.diff(old)
+            .affectedKeys()
+            .hasOnly([
+                  'memberUids',
+                  'ledgerUids'
+            ])
+            && d.memberUids == old.memberUids.removeAll([uid])
+
+            && d.ledgerUids == history.concat(old.memberUids.removeAll(history));
+      }
+
+      allow update: if signedIn() && leaving(resource.data, request.resource.data);
 
       // Chỉ chủ nhóm được duyệt thành viên
       allow update: if signedIn()

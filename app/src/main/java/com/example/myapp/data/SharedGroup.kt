@@ -4,8 +4,12 @@ data class SharedGroup(
     val id: String,
     val name: String,
     val ownerUid: String,
-    val memberUids: List<String>
+    val memberUids: List<String>,
+    val ledgerUids: List<String> = emptyList()
 ) {
+    val accountingOrder
+        get() = (ledgerUids + memberUids).distinct()
+
     // Số lượng thành viên đã liên kết tài khoản
     val memberCount: Int
         get() = memberUids.size
@@ -71,7 +75,8 @@ data class SharedGroup(
                 id = id,
                 name = name,
                 ownerUid = ownerUid,
-                memberUids = members
+                memberUids = members,
+                ledgerUids = (fields["ledgerUids"] as? List<*>)?.map { it as String }.orEmpty()
             )
         }
     }

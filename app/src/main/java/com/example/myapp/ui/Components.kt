@@ -28,8 +28,17 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.myapp.data.Category
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +51,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,7 +76,7 @@ enum class BtnStyle { Primary, Secondary, Tonal, Danger, Text }
 /** Màu vùng chứa icon (M3 container roles). */
 enum class Tone { Primary, Expense, Warning, Info, Accent, Plain }
 
-/** Nút M3 dạng viên thuốc, cao 56dp (nút hành động chính của màn). */
+/** Nút chính cao 56dp, dạng viên thuốc. */
 @Composable
 fun AppButton(
     text: String,
@@ -75,6 +87,7 @@ fun AppButton(
     icon: ImageVector? = null,
 ) {
     val c = AppTheme.colors
+    val shape = CircleShape
     val spec: Triple<Color, Color, Color?> = when (style) {
         BtnStyle.Primary -> Triple(c.primary, c.onPrimary, null)
         BtnStyle.Secondary -> Triple(Color.Transparent, c.primary, c.outlineStrong)
@@ -87,9 +100,9 @@ fun AppButton(
             .fillMaxWidth()
             .height(56.dp)
             .alpha(if (enabled) 1f else 0.38f)
-            .clip(CircleShape)
+            .clip(shape)
             .background(spec.first)
-            .then(if (spec.third != null) Modifier.border(1.dp, spec.third!!, CircleShape) else Modifier)
+            .then(if (spec.third != null) Modifier.border(1.dp, spec.third!!, shape) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 24.dp),
         horizontalArrangement = Arrangement.Center,
@@ -115,14 +128,15 @@ fun SmallButton(
 ) {
     val c = AppTheme.colors
     val fg = if (outlined) c.textMuted else c.onTint
+    val shape = CircleShape
     Box(modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Row(
             Modifier
                 .then(if (fill) Modifier.fillMaxWidth() else Modifier)
                 .height(40.dp)
-                .clip(CircleShape)
+                .clip(shape)
                 .background(if (outlined) Color.Transparent else c.primaryTint)
-                .then(if (outlined) Modifier.border(1.dp, c.outline, CircleShape) else Modifier)
+                .then(if (outlined) Modifier.border(1.dp, c.outline, shape) else Modifier)
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
@@ -163,30 +177,38 @@ fun AppField(
         }
     } else trailing
     val msg = error ?: helper
+    // Nhãn đặt phía trên ô; ô nền trắng bo 16dp, viền mảnh, đang nhập thì viền xanh.
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(label, style = AppType.labelLarge, color = if (error != null) c.expense else c.text)
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
         placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder) }) else null,
         leadingIcon = leading?.let { { Icon(it, null) } },
         trailingIcon = trailingContent,
         supportingText = msg?.let { { Text(it) } },
         isError = error != null,
         singleLine = singleLine,
+        shape = RoundedCornerShape(16.dp),
         textStyle = AppType.bodyStrong.copy(color = c.text),
         visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = c.card, unfocusedContainerColor = c.card, errorContainerColor = c.card, disabledContainerColor = c.card,
+            focusedBorderColor = c.primary, unfocusedBorderColor = c.outline, errorBorderColor = c.expense,
+        ),
     )
+    }
 }
 
-/** Thẻ M3 dạng tonal (surfaceContainerLow), bo góc 16, không viền. */
+/** Thẻ trắng bo mềm trên nền kem, không viền (viền chỉ bật khi truyền border = true). */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     fill: Color? = null,
     border: Boolean = false,
-    radius: Dp = 16.dp,
+    radius: Dp = 20.dp,
     padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -196,7 +218,15 @@ fun AppCard(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(fill ?: c.card)
+            .then(
+                if (fill == c.hero) {
+                    // Thẻ nổi bật: chuyển màu xanh + hai hình tròn trang trí mờ 6% (chữ trắng vẫn đạt 4.8:1)
+                    Modifier.background(Brush.linearGradient(listOf(c.hero, c.heroEnd))).drawBehind {
+                        drawCircle(Color.White.copy(alpha = 0.06f), radius = size.width * 0.42f, center = Offset(size.width, 0f))
+                        drawCircle(Color.White.copy(alpha = 0.06f), radius = size.width * 0.28f, center = Offset(size.width * 0.82f, size.height))
+                    }
+                } else Modifier.background(fill ?: c.card),
+            )
             .then(if (border) Modifier.border(1.dp, c.outline, shape) else Modifier)
             .padding(padding),
         content = content,
@@ -204,75 +234,110 @@ fun AppCard(
 }
 
 @Composable
-fun AppIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color? = null) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+fun AppIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color? = null, filled: Boolean = false) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp).then(if (filled) Modifier.clip(CircleShape).background(AppTheme.colors.card) else Modifier),
+    ) {
         Icon(icon, contentDescription = desc, tint = tint ?: AppTheme.colors.textMuted)
     }
 }
 
-/** Top app bar M3 (small): cao 64dp, tiêu đề Title Large. */
+/**
+ * Đầu màn. Màn tab (không có nút quay lại): tiêu đề lớn và đậm. Màn con: nút quay lại tròn trắng + tiêu đề.
+ * Hành động bên phải nên dùng AppIconButton(filled = true) để thành nút tròn trắng.
+ */
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, navIcon: ImageVector = Icons.AutoMirrored.Rounded.ArrowBack, actions: @Composable RowScope.() -> Unit = {}) {
     val c = AppTheme.colors
     Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(start = if (onBack != null) 4.dp else 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 16.dp, top = if (onBack == null) 12.dp else 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (onBack != null) {
-            AppIconButton(navIcon, if (navIcon == Icons.AutoMirrored.Rounded.ArrowBack) "Quay lại" else "Đóng", onBack, tint = c.text)
-            Spacer(Modifier.width(4.dp))
+            AppIconButton(navIcon, if (navIcon == Icons.AutoMirrored.Rounded.ArrowBack) "Quay lại" else "Đóng", onBack, tint = c.text, filled = true)
         }
-        Text(title, style = AppType.titleScreen, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            title, style = if (onBack == null) AppType.headline else AppType.titleScreen, color = c.text,
+            modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
         actions()
     }
+}
+
+/** Ô số liệu dạng khay trắng nằm trong thẻ nổi bật. Phân biệt bằng mũi tên và dấu +/−, không dựa vào màu. */
+@Composable
+fun HeroStat(icon: ImageVector, label: String, value: String, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(c.card).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
+            Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
+        }
+        Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Cặp màu nhạt cố định theo khóa (id danh mục, tên tiện ích), để cùng một mục luôn cùng màu. */
+@Composable
+fun pastelFor(key: String): Pair<Color, Color> {
+    val p = AppTheme.colors.pastels
+    return p[Math.floorMod(key.hashCode(), p.size)]
+}
+
+/** Biểu tượng tròn màu nhạt (danh mục, tiện ích). */
+@Composable
+fun PastelBadge(icon: ImageVector, key: String, size: Dp = 40.dp) {
+    val (bg, fg) = pastelFor(key)
+    Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(if (size >= 48.dp) 24.dp else 20.dp))
+    }
+}
+
+/** Hai nút viên thuốc loại trừ nhau: đang chọn = nền xanh, chưa chọn = viền xanh. */
+@Composable
+fun PillToggle(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    Box(
+        modifier.height(48.dp).clip(CircleShape)
+            .then(if (on) Modifier.background(c.primary) else Modifier.border(1.5.dp, c.primary, CircleShape))
+            .clickable(role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = AppType.labelLarge, color = if (on) c.onPrimary else c.primary, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp)) }
 }
 
 /** Filter chip M3: cao 32dp, bo 8dp, chọn thì nền secondaryContainer kèm dấu tích. */
 @Composable
 fun AppChip(text: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     val c = AppTheme.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = CircleShape
     val lead = if (selected) Icons.Rounded.Check else icon
     Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Checkbox, onClick = onClick), contentAlignment = Alignment.Center) {
         Row(
             Modifier
                 .height(32.dp)
                 .clip(shape)
-                .background(if (selected) c.primaryTint else Color.Transparent)
+                .background(if (selected) c.primary else c.card)
                 .then(if (!selected) Modifier.border(1.dp, c.outline, shape) else Modifier)
                 .padding(start = if (lead != null) 8.dp else 16.dp, end = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (lead != null) Icon(lead, null, tint = if (selected) c.onTint else c.primary, modifier = Modifier.size(18.dp))
-            Text(text, style = AppType.labelLarge, color = if (selected) c.onTint else c.textMuted)
+            if (lead != null) Icon(lead, null, tint = if (selected) c.onPrimary else c.primary, modifier = Modifier.size(18.dp))
+            Text(text, style = AppType.labelLarge, color = if (selected) c.onPrimary else c.text)
         }
     }
 }
 
-/** Segmented button M3 (dạng viền, đoạn chọn có dấu tích). */
+/** Nhóm lựa chọn loại trừ nhau dạng viên thuốc (đang chọn tô xanh, còn lại viền xanh). */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val c = AppTheme.colors
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-        Row(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).border(1.dp, c.outlineStrong, CircleShape)) {
-            options.forEachIndexed { i, o ->
-                if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(c.outlineStrong))
-                val on = i == selected
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .background(if (on) c.primaryTint else Color.Transparent)
-                        .clickable(role = Role.Tab) { onSelect(i) },
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (on) Icon(Icons.Rounded.Check, null, tint = c.onTint, modifier = Modifier.size(18.dp))
-                    Text(o, style = AppType.labelLarge, color = if (on) c.onTint else c.text, maxLines = 1)
-                }
-            }
-        }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { i, o -> PillToggle(o, i == selected, Modifier.weight(1f)) { onSelect(i) } }
     }
 }
 
@@ -319,24 +384,24 @@ fun AppProgress(ratio: Float) {
     }
 }
 
-/** FAB M3 (primaryContainer, bo 16). Có label thì thành Extended FAB. */
+/** FAB màu nhấn đặc, dạng viên thuốc. Có label thì thành Extended FAB. */
 @Composable
 fun AppFab(onClick: () -> Unit, modifier: Modifier = Modifier, desc: String = "Thêm", label: String? = null, icon: ImageVector = Icons.Rounded.Add) {
     val c = AppTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CircleShape
     Row(
         modifier
             .shadow(6.dp, shape)
             .height(56.dp)
             .clip(shape)
-            .background(c.primaryDeep)
+            .background(c.primary)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 16.dp, end = if (label != null) 20.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, if (label == null) desc else null, tint = c.onDeep)
-        if (label != null) Text(label, style = AppType.button, color = c.onDeep)
+        Icon(icon, if (label == null) desc else null, tint = c.onPrimary)
+        if (label != null) Text(label, style = AppType.button, color = c.onPrimary)
     }
 }
 
@@ -386,7 +451,7 @@ fun TxnRow(t: Txn, wallets: List<Wallet>, onClick: () -> Unit = {}) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBadge(cat.icon, toneFor(t))
+        PastelBadge(cat.icon, t.categoryId)
         Column(Modifier.weight(1f)) {
             Text(t.title, style = AppType.bodyStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(meta, style = AppType.body, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -415,11 +480,115 @@ fun ListRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBadge(icon, tone)
+        if (tone == Tone.Plain) IconBadge(icon, tone) else PastelBadge(icon, title)
         Column(Modifier.weight(1f)) {
             Text(title, style = AppType.bodyStrong, color = c.text)
             if (subtitle != null) Text(subtitle, style = AppType.body, color = c.textMuted)
         }
         trailing()
     }
+}
+
+/** Ô hiển thị số tiền (nhập bằng bàn phím số bên dưới hoặc thanh kéo). */
+@Composable
+fun AmountBox(text: String, isError: Boolean, color: Color = AppTheme.colors.text, big: Boolean = false) {
+    val c = AppTheme.colors
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = if (big) 72.dp else 56.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
+            .border(if (isError) 1.5.dp else 1.dp, if (isError) c.expense else c.outline, RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(text, style = if (big) AppType.amountL else AppType.titleCard, color = color, maxLines = 1) }
+}
+
+/** Bàn phím số riêng của màn: 1–9, 000, 0 và nút xóa. Mỗi phím cao 56dp. */
+@Composable
+fun NumberPad(onKey: (String) -> Unit) {
+    val c = AppTheme.colors
+    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0", "⌫")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(c.container).padding(8.dp),
+    ) {
+        keys.chunked(3).forEach { row ->
+            Row {
+                row.forEach { k ->
+                    Box(
+                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(16.dp))
+                            .clickable(role = Role.Button, onClickLabel = if (k == "⌫") "Xóa một chữ số" else k) { onKey(k) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (k == "⌫") Icon(Icons.AutoMirrored.Rounded.Backspace, "Xóa một chữ số", tint = c.text)
+                        else Text(k, style = AppType.titleScreen, color = c.text)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Một dòng trong bảng trượt từ dưới lên: biểu tượng, nhãn, mũi tên. */
+@Composable
+fun SheetRow(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    val tint = if (danger) c.expense else c.text
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, null, tint = tint)
+        Text(label, style = AppType.bodyStrong, color = tint, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted)
+    }
+}
+
+
+/** Phím [key] của [NumberPad] áp vào chuỗi chữ số [current] đang nhập. */
+fun padInput(current: String, key: String): String = when (key) {
+    "⌫" -> current.dropLast(1)
+    "000" -> if (current.isEmpty()) "" else current + "000"
+    else -> if (current.isEmpty() && key == "0") "" else current + key
+}.take(12)
+
+/** Lưới danh mục 4 cột: hình tròn màu nhạt, đang chọn có vòng xanh bao ngoài và nhãn xanh. */
+@Composable
+fun CategoryGrid(categories: List<Category>, selectedId: String, onSelect: (String) -> Unit) {
+    val c = AppTheme.colors
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        categories.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { cat ->
+                    val on = cat.id == selectedId
+                    val (bg, fg) = pastelFor(cat.id)
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .selectable(on, role = Role.RadioButton) { onSelect(cat.id) }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier.size(60.dp).then(if (on) Modifier.border(2.5.dp, c.primary, CircleShape) else Modifier)
+                                .padding(5.dp).clip(CircleShape).background(bg),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(cat.icon, null, tint = fg, modifier = Modifier.size(24.dp)) }
+                        Text(
+                            cat.name, style = if (on) AppType.labelLarge else AppType.labelMedium, color = if (on) c.primary else c.text,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Ô vuông bo tròn chuyển màu xanh chứa biểu tượng trắng (logo, đầu màn đăng nhập). */
+@Composable
+fun GradientMark(icon: ImageVector, size: Dp = 56.dp) {
+    val c = AppTheme.colors
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(Brush.linearGradient(listOf(c.hero, c.heroEnd))),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = c.onHero, modifier = Modifier.size(size * 0.5f)) }
 }
