@@ -704,10 +704,21 @@ fun TransactionsScreen() {
         )
     }
     vm.editingDateTxn?.let { t ->
+        val context = androidx.compose.ui.platform.LocalContext.current
         DayPickerDialog(
             initialDay = t.day,
             onDismiss = { vm.editingDateTxn = null },
-            onConfirm = { newDay -> vm.updateDay(t, newDay) },
+            onConfirm = { newDay ->
+                vm.updateDay(t, newDay)
+
+                vm.dateError?.let {
+                    android.widget.Toast.makeText(
+                        context,
+                        it,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
         )
     }
     vm.toDelete?.let { t ->

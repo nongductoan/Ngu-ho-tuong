@@ -61,8 +61,8 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
         }
 
     val dateError: String?
-        get() = if (tried && (!FinanceDate.isValid(day) || day > FinanceDate.today())) {
-            "Không thể chọn ngày trong tương lai"
+        get() = if (tried) {
+            FinanceDate.transactionDayError(day)
         } else null
 
     fun onType(value: TxType) {
@@ -126,8 +126,8 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
     private val amountValue get() = amount.toLongOrNull() ?: 0L
     val storeError get() = if (tried && store.isBlank()) "Vui lòng nhập tên cửa hàng" else null
     val dateError: String?
-        get() = if (tried && (!FinanceDate.isValid(day) || day > FinanceDate.today())) {
-            "Không thể chọn ngày trong tương lai"
+        get() = if (tried) {
+            FinanceDate.transactionDayError(day)
         } else null
     val amountError: String?
         get() {
