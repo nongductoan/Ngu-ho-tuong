@@ -253,6 +253,14 @@ data class FinanceData(
         )
     }
 
+    /** Cập nhật ngày của một giao dịch đã có. */
+    fun updateTxnDay(txnId: Long, day: Int): FinanceData {
+        require(FinanceDate.isValid(day)) {
+            "Ngày giao dịch không hợp lệ"
+        }
+        return copy(txns = txns.map { if (it.id == txnId) it.copy(day = day) else it })
+    }
+
     /** Xóa giao dịch và hoàn lại số dư ví. */
     fun deleteTxn(t: Txn): FinanceData {
         if (t !in txns) return this

@@ -196,6 +196,8 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     val data = finance.data
     var filter by mutableIntStateOf(0) // 0 tất cả, 1 chi, 2 thu, 3 chuyển ví
     var query by mutableStateOf("")
+    var selectedTxn by mutableStateOf<Txn?>(null)
+    var editingDateTxn by mutableStateOf<Txn?>(null)
     var toDelete by mutableStateOf<Txn?>(null)
 
     fun visible(d: FinanceData): List<Txn> {
@@ -203,6 +205,11 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
         return d.recentFirst
             .filter { type == null || it.type == type }
             .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+    }
+
+    fun updateDay(txn: Txn, newDay: Int) {
+        finance.update { it.updateTxnDay(txn.id, newDay) }
+        editingDateTxn = null
     }
 
     fun confirmDelete() {
