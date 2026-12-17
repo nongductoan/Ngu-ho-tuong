@@ -42,4 +42,50 @@ class FinanceDataTest {
     }
 
     @Test fun databaseMappingRoundTrips() = assertEquals(data, data.toDb().toModel())
+
+    @Test fun updateTxnDayChangesDateWithoutChangingBalance() {
+        val target = data.txns.first()
+        val updated = data.updateTxnDay(target.id, 20250315)
+        assertEquals(20250315, updated.txns.first { it.id == target.id }.day)
+        assertEquals(data.totalBalance, updated.totalBalance)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun updateTxnDayRejectsInvalidDate() {
+        data.updateTxnDay(data.txns.first().id, 20260230)
+    }
+
+    @Test fun addCategoryAddsNewCategory() {
+        val after = data.addCategory("Thú cưng", TxType.EXPENSE, "pets", 0xFF2196F3)
+        val created = after.effectiveCategories.last()
+        assertEquals("Thú cưng", created.name)
+        assertEquals(TxType.EXPENSE, created.type)
+        assertEquals("pets", created.iconKey)
+        assertEquals(0xFF2196F3, created.colorHex)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun addCategoryRejectsDuplicateName() {
+        data.addCategory("Ăn uống", TxType.EXPENSE)
+    }
+
+    @Test fun updateCategoryUpdatesFields() {
+        val after = data.updateCategory("food", "Ẩm thực", "restaurant", 0xFFFF5722)
+        val updated = after.category("food")
+        assertEquals("Ẩm thực", updated.name)
+        assertEquals("restaurant", updated.iconKey)
+        assertEquals(0xFFFF5722, updated.colorHex)
+    }
+
+    @Test fun deleteCategoryRemovesUnusedCategory() {
+        val added = data.addCategory("Tạm thời", TxType.EXPENSE)
+        val createdId = added.effectiveCategories.last().id
+        val deleted = added.deleteCategory(createdId)
+        assertEquals(data.effectiveCategories.size, deleted.effectiveCategories.size)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun deleteCategoryRejectsCategoryWithTxns() {
+        data.deleteCategory("food")
+    }
 }
