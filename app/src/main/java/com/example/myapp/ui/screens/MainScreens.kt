@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
@@ -122,6 +123,7 @@ import com.example.myapp.ui.HeroStat
 import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.SectionHeader
+import com.example.myapp.ui.DayPickerDialog
 import com.example.myapp.ui.Segmented
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
@@ -672,9 +674,41 @@ fun TransactionsScreen() {
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
                     Text(if (sum >= 0) sum.vndSigned(true) else (-sum).vndSigned(false), style = AppType.labelMedium, color = c.textMuted)
                 }
-                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.toDelete = t } } }
+                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.selectedTxn = t } } }
             }
         }
+    }
+    vm.selectedTxn?.let { t ->
+        AlertDialog(
+            onDismissRequest = { vm.selectedTxn = null },
+            icon = { Icon(Icons.Rounded.CalendarMonth, null) },
+            title = { Text(t.title) },
+            text = {
+                Text("${t.amount.vnd()} · ${data.walletName(t.walletId)}\nNgày hiện tại: ${FinanceDate.format(t.day)}")
+            },
+            confirmButton = {
+                TextButton({
+                    vm.editingDateTxn = t
+                    vm.selectedTxn = null
+                }) { Text("Sửa ngày") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({
+                        vm.toDelete = t
+                        vm.selectedTxn = null
+                    }) { Text("Xóa", color = c.expense) }
+                    TextButton({ vm.selectedTxn = null }) { Text("Đóng") }
+                }
+            },
+        )
+    }
+    vm.editingDateTxn?.let { t ->
+        DayPickerDialog(
+            initialDay = t.day,
+            onDismiss = { vm.editingDateTxn = null },
+            onConfirm = { newDay -> vm.updateDay(t, newDay) },
+        )
     }
     vm.toDelete?.let { t ->
         AlertDialog(
