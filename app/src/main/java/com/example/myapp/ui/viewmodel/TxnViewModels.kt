@@ -103,7 +103,11 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
     var store by mutableStateOf("Highlands Coffee")
     var amount by mutableStateOf("59000")
         private set
-    var categoryId by mutableStateOf("food")
+    var categoryId by mutableStateOf(
+        finance.data.value.effectiveCategories
+            .firstOrNull { it.type == TxType.EXPENSE }
+            ?.id.orEmpty()
+    )
     var walletId by mutableStateOf(
         finance.data.value.wallets.firstOrNull()?.id.orEmpty()
     )
@@ -138,6 +142,9 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
     fun save(): Boolean {
         tried = true
         if (storeError != null || amountError != null) {
+            return false
+        }
+        if (expenseCategories.none { it.id == categoryId }) {
             return false
         }
         finance.update { it.addTxn(store, amountValue, TxType.EXPENSE, categoryId, walletId) }
