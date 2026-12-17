@@ -60,6 +60,11 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
             }
         }
 
+    val dateError: String?
+        get() = if (tried && (!FinanceDate.isValid(day) || day > FinanceDate.today())) {
+            "Không thể chọn ngày trong tương lai"
+        } else null
+
     fun onType(value: TxType) {
         type = value
         categories.firstOrNull()?.let { categoryId = it.id }
@@ -70,7 +75,7 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
     /** Trả về true nếu đã lưu. */
     fun save(): Boolean {
         tried = true
-        if (amountError != null || walletError != null) return false
+        if (amountError != null || walletError != null || dateError != null) return false
 
         val transfer = type == TxType.TRANSFER
         val currentData = finance.data.value
@@ -120,6 +125,10 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
 
     private val amountValue get() = amount.toLongOrNull() ?: 0L
     val storeError get() = if (tried && store.isBlank()) "Vui lòng nhập tên cửa hàng" else null
+    val dateError: String?
+        get() = if (tried && (!FinanceDate.isValid(day) || day > FinanceDate.today())) {
+            "Không thể chọn ngày trong tương lai"
+        } else null
     val amountError: String?
         get() {
             if (!tried) return null
@@ -146,7 +155,7 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
 
     fun save(): Boolean {
         tried = true
-        if (storeError != null || amountError != null) {
+        if (storeError != null || amountError != null || dateError != null) {
             return false
         }
         if (expenseCategories.none { it.id == categoryId }) {

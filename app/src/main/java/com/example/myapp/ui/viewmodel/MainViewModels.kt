@@ -208,6 +208,7 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     }
 
     fun updateDay(txn: Txn, newDay: Int) {
+        if (!FinanceDate.isValid(newDay) || newDay > FinanceDate.today()) return
         finance.update { it.updateTxnDay(txn.id, newDay) }
         editingDateTxn = null
     }
