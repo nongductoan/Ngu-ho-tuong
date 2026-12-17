@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -511,7 +512,16 @@ private fun utcMillisToDate(millis: Long): Int {
     return cal.get(Calendar.YEAR) * 10_000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
 }
 
-/** Hộp thoại chọn ngày chuẩn M3 cho phép chọn ngày, tháng, năm bất kỳ. */
+@OptIn(ExperimentalMaterial3Api::class)
+private object PastOrTodaySelectableDates : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+        utcMillisToDate(utcTimeMillis) <= FinanceDate.today()
+
+    override fun isSelectableYear(year: Int): Boolean =
+        year <= FinanceDate.year(FinanceDate.today())
+}
+
+/** Hộp thoại chọn ngày chuẩn M3 cho phép chọn ngày, tháng, năm đến hiện tại (không chọn tương lai). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DayPickerDialog(
@@ -519,10 +529,14 @@ fun DayPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
-    val initMillis = remember(initialDay) { dateToUtcMillis(initialDay) }
+    val today = FinanceDate.today()
+    val clampedInitial = minOf(initialDay, today)
+    val initMillis = remember(clampedInitial) { dateToUtcMillis(clampedInitial) }
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initMillis,
         initialDisplayedMonthMillis = initMillis,
+        yearRange = 1900..FinanceDate.year(today),
+        selectableDates = PastOrTodaySelectableDates,
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,
