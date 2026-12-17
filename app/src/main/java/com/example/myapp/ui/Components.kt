@@ -434,9 +434,9 @@ fun toneFor(t: Txn): Tone = when {
 
 /** List item M3 3 phần cho một giao dịch: icon tròn, tiêu đề + dòng phụ, số tiền. */
 @Composable
-fun TxnRow(t: Txn, wallets: List<Wallet>, onClick: () -> Unit = {}) {
+fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.categories, onClick: () -> Unit = {}) {
     val c = AppTheme.colors
-    val cat = Catalog.category(t.categoryId)
+    val cat = categories.firstOrNull { it.id == t.categoryId } ?: Catalog.category(t.categoryId)
     fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
     val meta = if (t.type == TxType.TRANSFER) {
         "${walletName(t.walletId)} → ${t.toWalletId?.let { walletName(it) } ?: "?"}"

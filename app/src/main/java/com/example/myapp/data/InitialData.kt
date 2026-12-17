@@ -1,5 +1,6 @@
 package com.example.myapp.data
 
+import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
 
 fun createInitialData(): FinanceData {
@@ -15,6 +16,7 @@ fun createInitialData(): FinanceData {
         txns = emptyList(),
         budgets = emptyList(),
         goals = emptyList(),
-        groups = emptyList()
+        groups = emptyList() ,
+        categories = Catalog.categories
     )
 }

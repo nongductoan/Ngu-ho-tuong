@@ -41,7 +41,7 @@ class PlanViewModel(
 
     // Danh mục chi tiêu chưa có ngân sách
     fun freeCategories(d: FinanceData) =
-        Catalog.categories.filter { category ->
+        d.effectiveCategories.filter { category ->
             category.type == TxType.EXPENSE &&
                     d.budgets.none {
                         it.categoryId == category.id
@@ -484,11 +484,88 @@ class PlanViewModel(
     }
 }
 
-class CategoriesViewModel(finance: FinanceRepository) : ViewModel() {
+class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() {
     val data = finance.data
     var segment by mutableIntStateOf(0)
     val type get() = if (segment == 0) TxType.EXPENSE else TxType.INCOME
-    val categories get() = Catalog.categories.filter { it.type == type }
+
+    var dialogOpen by mutableStateOf(false)
+        private set
+    var editingCategory by mutableStateOf<com.example.myapp.data.Category?>(null)
+        private set
+    var categoryName by mutableStateOf("")
+        private set
+    var selectedIconKey by mutableStateOf("category")
+        private set
+    var dialogError by mutableStateOf<String?>(null)
+        private set
+
+    var deletingCategory by mutableStateOf<com.example.myapp.data.Category?>(null)
+        private set
+    var deleteError by mutableStateOf<String?>(null)
+        private set
+
+    fun openAdd() = openForm(null, "", if (type == TxType.EXPENSE) "food" else "salary")
+
+    fun openEdit(cat: com.example.myapp.data.Category) =
+        openForm(cat, cat.name, if (cat.iconKey != "category") cat.iconKey else cat.id)
+
+    private fun openForm(cat: com.example.myapp.data.Category?, name: String, icon: String) {
+        editingCategory = cat
+        categoryName = name
+        selectedIconKey = icon
+        dialogError = null
+        dialogOpen = true
+    }
+
+    fun closeDialog() {
+        dialogOpen = false
+        dialogError = null
+    }
+
+    fun onNameChange(value: String) {
+        categoryName = value
+        dialogError = null
+    }
+
+    fun selectIcon(key: String) {
+        selectedIconKey = key
+    }
+
+    fun saveCategory() {
+        runCatching {
+            val editing = editingCategory
+            finance.update {
+                if (editing == null) it.addCategory(categoryName, type, selectedIconKey)
+                else it.updateCategory(editing.id, categoryName, selectedIconKey, editing.colorHex)
+            }
+        }.onSuccess {
+            closeDialog()
+        }.onFailure {
+            dialogError = it.message ?: "Không thể lưu danh mục"
+        }
+    }
+
+    fun requestDelete(cat: com.example.myapp.data.Category) {
+        deletingCategory = cat
+        deleteError = null
+    }
+
+    fun cancelDelete() {
+        deletingCategory = null
+        deleteError = null
+    }
+
+    fun confirmDelete() {
+        val target = deletingCategory ?: return
+        runCatching {
+            finance.update { it.deleteCategory(target.id) }
+        }.onSuccess {
+            cancelDelete()
+        }.onFailure {
+            deleteError = it.message ?: "Không thể xóa danh mục"
+        }
+    }
 }
 
 class SecurityViewModel(private val settingsRepo: SettingsRepository) : ViewModel() {

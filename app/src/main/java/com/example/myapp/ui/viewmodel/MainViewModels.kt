@@ -212,7 +212,7 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
 }
 
 class AccountViewModel(
-    finance: FinanceRepository,
+    private val finance: FinanceRepository,
     private val auth: AuthRepository,
     private val settingsRepo: SettingsRepository,
 ) : ViewModel() {
@@ -220,7 +220,6 @@ class AccountViewModel(
     val settings = settingsRepo.settings
     val name get() = auth.session.value?.name.orEmpty()
     val email get() = auth.session.value?.email.orEmpty()
-    val categoryCount = Catalog.categories.size
 
     var loggingOut by mutableStateOf(false)
         private set

@@ -65,6 +65,14 @@ import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.rememberToday
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.ui.draw.clip
+import com.example.myapp.ui.AppIconButton
+import com.example.myapp.ui.CATEGORY_ICON_OPTIONS
 
 @Composable
 private fun SwitchRow(checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -577,21 +585,118 @@ fun CategoriesScreen() {
     val vm = appViewModel { CategoriesViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
-    val monthData = remember(data, today) {
-        data.forMonth(today)
-    }
+    val monthData = remember(data, today) { data.forMonth(today) }
     val type = vm.type
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        TopBar("Danh mục", onBack = { nav.pop() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Segmented(listOf("Chi tiêu", "Thu nhập"), vm.segment) { vm.segment = it }
-            AppCard(padding = 0.dp) {
-                val list = vm.categories
-                list.forEachIndexed { i, cat ->
-                    ListRow(cat.icon, cat.name, if (type == TxType.EXPENSE) "Đã chi ${monthData.spent(cat.id).vnd()} tháng này" else null, if (type == TxType.EXPENSE) Tone.Warning else Tone.Primary)
+    val list = remember(data, type) { data.effectiveCategories.filter { it.type == type } }
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar("Danh mục", onBack = { nav.pop() })
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Segmented(listOf("Chi tiêu", "Thu nhập"), vm.segment) { vm.segment = it }
+                AppCard(padding = 0.dp) {
+                    list.forEach { cat ->
+                        ListRow(
+                            icon = cat.icon,
+                            title = cat.name,
+                            subtitle = if (type == TxType.EXPENSE) "Đã chi ${monthData.spent(cat.id).vnd()} tháng này" else null,
+                            tone = if (type == TxType.EXPENSE) Tone.Warning else Tone.Primary,
+                            trailing = {
+                                Row {
+                                    AppIconButton(Icons.Rounded.Edit, "Sửa", { vm.openEdit(cat) })
+                                    AppIconButton(Icons.Rounded.Delete, "Xóa", { vm.requestDelete(cat) }, tint = c.expense)
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
+        AppFab(
+            onClick = vm::openAdd,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            label = "Thêm danh mục"
+        )
+    }
+
+    // Hộp thoại Thêm / Sửa danh mục kèm lưới 42 icon
+    if (vm.dialogOpen) {
+        AlertDialog(
+            onDismissRequest = vm::closeDialog,
+            title = { Text(if (vm.editingCategory == null) "Thêm danh mục" else "Sửa danh mục") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AppField(
+                        label = "Tên danh mục",
+                        value = vm.categoryName,
+                        onChange = vm::onNameChange,
+                        placeholder = "Ví dụ: Bóng đá, Trà sữa...",
+                        error = vm.dialogError
+                    )
+                    Text("Chọn biểu tượng", style = AppType.bodyBold, color = c.textMuted)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CATEGORY_ICON_OPTIONS.forEach { (key, iconVector) ->
+                            val selected = vm.selectedIconKey == key
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) c.primaryTint else c.containerHigh)
+                                    .border(
+                                        width = if (selected) 2.dp else 0.dp,
+                                        color = if (selected) c.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { vm.selectIcon(key) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = iconVector,
+                                    contentDescription = key,
+                                    tint = if (selected) c.onTint else c.textMuted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = vm::saveCategory) { Text("Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::closeDialog) { Text("Hủy") }
+            }
+        )
+    }
+
+    // Hộp thoại Xác nhận xóa danh mục
+    vm.deletingCategory?.let { cat ->
+        AlertDialog(
+            onDismissRequest = vm::cancelDelete,
+            title = { Text("Xóa danh mục") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bạn có chắc muốn xóa danh mục “${cat.name}”?")
+                    vm.deleteError?.let { Text(it, color = c.expense) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = vm::confirmDelete) { Text("Xóa", color = c.expense) }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::cancelDelete) { Text("Hủy") }
+            }
+        )
     }
 }
 

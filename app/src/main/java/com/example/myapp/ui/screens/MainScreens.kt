@@ -160,6 +160,7 @@ fun MainScreen() {
             }
             val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
             when (nav.tab) {
+                0 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, label = "Thêm giao dịch")
                 2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
                 3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
             }
@@ -282,7 +283,7 @@ fun OverviewScreen() {
                 SectionHeader("Giao dịch gần đây", "Xem tất cả") { nav.tab = 2 }
                 AppCard(padding = 0.dp) {
                     Spacer(Modifier.height(8.dp))
-                    data.recentFirst.take(3).forEach { TxnRow(it, data.wallets) }
+                    data.recentFirst.take(3).forEach { TxnRow(it, data.wallets, data.effectiveCategories) }
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -464,7 +465,7 @@ fun ReportScreen() {
                         style = AppType.body, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                 } else {
-                    list.take(5).forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets) } }
+                    list.take(5).forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
                 }
             }
             AppCard {
@@ -628,7 +629,7 @@ fun TransactionsScreen() {
         TopBar("Giao dịch")
         // Search bar M3
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(c.card).padding(start = 20.dp, end = 4.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(c.containerHigh).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Icon(Icons.Rounded.Search, null, tint = c.textMuted)
@@ -671,7 +672,7 @@ fun TransactionsScreen() {
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
                     Text(if (sum >= 0) sum.vndSigned(true) else (-sum).vndSigned(false), style = AppType.labelMedium, color = c.textMuted)
                 }
-                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets) { vm.toDelete = t } } }
+                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.toDelete = t } } }
             }
         }
     }
@@ -725,9 +726,9 @@ fun AccountScreen() {
             }
             Text("Tài chính", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Info, { nav.push(Route.Wallets) }, chev)
-                ListRow(Icons.Rounded.Category, "Danh mục", "${vm.categoryCount} danh mục", Tone.Info, { nav.push(Route.Categories) }, chev)
-                ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Info, { nav.push(Route.Plan) }, chev)
+                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
+                ListRow(Icons.Rounded.Category, "Danh mục", "${data.effectiveCategories.size} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
+                ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan) }, chev)
             }
             Text("Bảo mật và hiển thị", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {

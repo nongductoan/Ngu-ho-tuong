@@ -14,67 +14,52 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
         private set
     var amount by mutableStateOf("")
         private set
-    var categoryId by mutableStateOf(Catalog.categories.first { it.type == initial }.id)
+    var categoryId by mutableStateOf(
+        finance.data.value.effectiveCategories.firstOrNull { it.type == initial }?.id.orEmpty()
+    )
     var walletId by mutableStateOf(
         finance.data.value.wallets.firstOrNull()?.id.orEmpty()
     )
     var toWalletId by mutableStateOf(
-        finance.data.value.wallets
-            .getOrNull(1)?.id.orEmpty()
+        finance.data.value.wallets.getOrNull(1)?.id.orEmpty()
     )
     var note by mutableStateOf("")
     var recurring by mutableStateOf(false)
     private var tried by mutableStateOf(false)
 
-    val categories get() = Catalog.categories.filter { it.type == type }
+    val categories get() = finance.data.value.effectiveCategories.filter { it.type == type }
     private val amountValue get() = amount.toLongOrNull() ?: 0L
     private val selectedWallet
-        get() = finance.data.value.wallets
-            .firstOrNull { it.id == walletId }
+        get() = finance.data.value.wallets.firstOrNull { it.id == walletId }
 
     private val availableBalance
         get() = selectedWallet?.balance ?: 0L
+
     val amountError: String?
         get() {
             if (!tried) return null
-
             return when {
-                amountValue <= 0 ->
-                    "Số tiền phải lớn hơn 0"
-
-                selectedWallet == null ->
-                    "Không tìm thấy ví"
-
-                type != TxType.INCOME &&
-                        amountValue > availableBalance ->
-                    "Số dư ví không đủ"
-
+                amountValue <= 0 -> "Số tiền phải lớn hơn 0"
+                selectedWallet == null -> "Không tìm thấy ví"
+                type != TxType.INCOME && amountValue > availableBalance -> "Số dư ví không đủ"
                 else -> null
             }
         }
+
     val walletError: String?
         get() {
             if (type != TxType.TRANSFER) return null
-
             return when {
-                finance.data.value.wallets.size < 2 ->
-                    "Bạn cần ít nhất 2 ví để chuyển tiền"
-
-                walletId == toWalletId ->
-                    "Ví nguồn và ví đích phải khác nhau"
-
-                finance.data.value.wallets.none {
-                    it.id == toWalletId
-                } ->
-                    "Vui lòng chọn ví đích"
-
+                finance.data.value.wallets.size < 2 -> "Bạn cần ít nhất 2 ví để chuyển tiền"
+                walletId == toWalletId -> "Ví nguồn và ví đích phải khác nhau"
+                finance.data.value.wallets.none { it.id == toWalletId } -> "Vui lòng chọn ví đích"
                 else -> null
             }
         }
 
     fun onType(value: TxType) {
         type = value
-        Catalog.categories.firstOrNull { it.type == value }?.let { categoryId = it.id }
+        categories.firstOrNull()?.let { categoryId = it.id }
     }
 
     fun onAmount(value: String) { amount = digits(value) }
@@ -82,21 +67,21 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
     /** Trả về true nếu đã lưu. */
     fun save(): Boolean {
         tried = true
-
-        if (amountError != null || walletError != null) {
-            return false
-        }
+        if (amountError != null || walletError != null) return false
 
         val transfer = type == TxType.TRANSFER
+        val currentData = finance.data.value
 
         val category = if (transfer) {
             "transfer"
         } else {
-            categoryId
+            val validList = currentData.effectiveCategories.filter { it.type == type }
+            if (validList.any { it.id == categoryId }) categoryId
+            else validList.firstOrNull()?.id ?: return false
         }
 
         val title = note.trim().ifBlank {
-            Catalog.category(category).name
+            currentData.category(category).name
         }
 
         finance.update { data ->
@@ -106,14 +91,9 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
                 type = type,
                 categoryId = category,
                 walletId = walletId,
-                toWalletId = if (transfer) {
-                    toWalletId
-                } else {
-                    null
-                }
+                toWalletId = if (transfer) toWalletId else null
             )
         }
-
         return true
     }
 }
@@ -151,7 +131,7 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
                 else -> null
             }
         }
-    val expenseCategories = Catalog.categories.filter { it.type == TxType.EXPENSE }
+    val expenseCategories get() = finance.data.value.effectiveCategories.filter { it.type == TxType.EXPENSE }
 
     fun onAmount(value: String) { amount = digits(value) }
 

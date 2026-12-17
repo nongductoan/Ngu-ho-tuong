@@ -17,6 +17,16 @@ import java.security.MessageDigest
 
 // Cột `pos` giữ nguyên thứ tự phần tử trong danh sách giao diện.
 
+//thêm danh mục chi tiêu
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val pos: Int,
+    val name: String,
+    val type: String,
+    val iconKey: String,
+    val colorHex: Long,
+)
 @Entity(tableName = "wallets")
 data class WalletEntity(@PrimaryKey val id: String, val pos: Int, val name: String, val balance: Long, val iconKey: String)
 
@@ -55,6 +65,7 @@ class DbData(
     val wallets: List<WalletEntity>, val txns: List<TxnEntity>, val budgets: List<BudgetEntity>,
     val goals: List<GoalEntity>, val groups: List<GroupEntity>, val members: List<MemberEntity>,
     val expenses: List<GroupExpenseEntity>, val paid: List<PaidEntity>,
+    val categories: List<CategoryEntity> = emptyList(),
 )
 
 @Dao
@@ -67,6 +78,7 @@ abstract class DataDao {
     @Query("SELECT * FROM members ORDER BY groupId, pos") abstract suspend fun members(): List<MemberEntity>
     @Query("SELECT * FROM group_expenses ORDER BY groupId, pos") abstract suspend fun expenses(): List<GroupExpenseEntity>
     @Query("SELECT * FROM group_paid ORDER BY groupId, pos") abstract suspend fun paid(): List<PaidEntity>
+    @Query("SELECT * FROM categories ORDER BY pos") abstract suspend fun categories(): List<CategoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putWallets(l: List<WalletEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putTxns(l: List<TxnEntity>)
@@ -76,6 +88,7 @@ abstract class DataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putMembers(l: List<MemberEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putExpenses(l: List<GroupExpenseEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putPaid(l: List<PaidEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putCategories(l: List<CategoryEntity>)
 
     @Query("DELETE FROM wallets") abstract suspend fun clearWallets()
     @Query("DELETE FROM txns") abstract suspend fun clearTxns()
@@ -85,15 +98,16 @@ abstract class DataDao {
     @Query("DELETE FROM members") abstract suspend fun clearMembers()
     @Query("DELETE FROM group_expenses") abstract suspend fun clearExpenses()
     @Query("DELETE FROM group_paid") abstract suspend fun clearPaid()
+    @Query("DELETE FROM categories") abstract suspend fun clearCategories()
 
     @Transaction
-    open suspend fun load() = DbData(wallets(), txns(), budgets(), goals(), groups(), members(), expenses(), paid())
+    open suspend fun load() = DbData(wallets(), txns(), budgets(), goals(), groups(), members(), expenses(), paid(), categories())
 
     @Transaction
     open suspend fun replaceAll(d: DbData) {
-        clearWallets(); clearTxns(); clearBudgets(); clearGoals(); clearGroups(); clearMembers(); clearExpenses(); clearPaid()
+        clearWallets(); clearTxns(); clearBudgets(); clearGoals(); clearGroups(); clearMembers(); clearExpenses(); clearPaid(); clearCategories()
         putWallets(d.wallets); putTxns(d.txns); putBudgets(d.budgets); putGoals(d.goals)
-        putGroups(d.groups); putMembers(d.members); putExpenses(d.expenses); putPaid(d.paid)
+        putGroups(d.groups); putMembers(d.members); putExpenses(d.expenses); putPaid(d.paid); putCategories(d.categories)
     }
 }
 
@@ -113,9 +127,10 @@ interface UserDao {
 @Database(
     entities = [
         WalletEntity::class, TxnEntity::class, BudgetEntity::class, GoalEntity::class,
-        GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class, UserEntity::class,
+        GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class,
+        UserEntity::class, CategoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -126,7 +141,9 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "finance.db")
-                .addMigrations(MIGRATION_1_2).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2)
+                .fallbackToDestructiveMigration(true)
+                .build().also { instance = it }
         }
     }
 }
@@ -135,9 +152,9 @@ abstract class AppDatabase : RoomDatabase() {
 @Database(
     entities = [
         WalletEntity::class, TxnEntity::class, BudgetEntity::class, GoalEntity::class,
-        GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class,
+        GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class, CategoryEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class DataDatabase : RoomDatabase() {
@@ -171,7 +188,9 @@ abstract class DataDatabase : RoomDatabase() {
                     context.applicationContext,
                     DataDatabase::class.java,
                     fileName
-                ).build()
+                )
+                    .fallbackToDestructiveMigration(true)
+                    .build()
             }
         }
     }

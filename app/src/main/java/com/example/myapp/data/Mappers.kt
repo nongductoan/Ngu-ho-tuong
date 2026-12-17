@@ -1,6 +1,7 @@
 package com.example.myapp.data
 
 import com.example.myapp.data.db.BudgetEntity
+import com.example.myapp.data.db.CategoryEntity
 import com.example.myapp.data.db.DbData
 import com.example.myapp.data.db.GoalEntity
 import com.example.myapp.data.db.GroupEntity
@@ -31,6 +32,9 @@ fun FinanceData.toDb(): DbData {
         budgets = budgets.mapIndexed { i, b -> BudgetEntity(b.categoryId, i, b.limit) },
         goals = goals.mapIndexed { i, g -> GoalEntity(i, g.name, g.target, g.saved) },
         groups = groupRows, members = members, expenses = expenses, paid = paid,
+        categories = categories.mapIndexed { i, c ->
+            CategoryEntity(c.id, i, c.name, c.type.name, c.iconKey, c.colorHex)
+        },
     )
 }
 
@@ -56,6 +60,16 @@ fun DbData.toModel() = FinanceData(
             members.filter { it.groupId == g.id }.map { Member(it.id, it.name) },
             expenses.filter { it.groupId == g.id }.map { GroupExpense(it.id, it.title, it.paidBy, it.amount, it.participants.split(",").filter { p -> p.isNotEmpty() }) },
             paid.filter { it.groupId == g.id }.map { Transfer(it.fromId, it.toId, it.amount) },
+        )
+    },
+    categories = categories.map {
+        Category(
+            id = it.id,
+            name = it.name,
+            type = TxType.valueOf(it.type),
+            iconKey = it.iconKey,
+            colorHex = it.colorHex,
+            pos = it.pos
         )
     },
 )
