@@ -207,9 +207,18 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
             .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
     }
 
+    var dateError by mutableStateOf<String?>(null)
+        private set
+
     fun updateDay(txn: Txn, newDay: Int) {
-        if (!FinanceDate.isValid(newDay) || newDay > FinanceDate.today()) return
-        finance.update { it.updateTxnDay(txn.id, newDay) }
+        dateError = FinanceDate.transactionDayError(newDay)
+
+        if (dateError != null) return
+
+        finance.update {
+            it.updateTxnDay(txn.id, newDay)
+        }
+
         editingDateTxn = null
     }
 

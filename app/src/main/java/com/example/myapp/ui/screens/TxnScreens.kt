@@ -147,6 +147,15 @@ fun AddTxnScreen(initial: TxType) {
                     Icon(Icons.Rounded.ChevronRight, "Chọn ngày", tint = c.textMuted)
                 }
             }
+
+            vm.dateError?.let {
+                Text(
+                    text = it,
+                    color = c.expense,
+                    style = AppType.body
+                )
+            }
+
             AppCard(radius = 20.dp, padding = 0.dp) {
                 Row(
                     Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.recurring = !vm.recurring }.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -276,6 +285,7 @@ fun ConfirmOcrScreen() {
                 value = FinanceDate.format(vm.day),
                 onChange = {},
                 helper = "Độ tin cậy thấp, hãy kiểm tra lại",
+                error = vm.dateError,
                 readOnly = true,
                 trailing = {
                     IconButton(onClick = { showDatePicker = true }) {
