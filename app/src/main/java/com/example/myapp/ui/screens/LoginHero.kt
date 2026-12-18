@@ -1,6 +1,16 @@
 package com.example.myapp.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import com.example.myapp.R
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,11 +39,14 @@ fun LoginHero(modifier: Modifier = Modifier) {
     val c = AppTheme.colors
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u = maxWidth / 270f
-        Canvas(Modifier.fillMaxWidth().height(u * 238.5f).clipToBounds()) {
-            drawHeroBackground(c.hero, c.heroEnd)
-            drawRings()
-            drawGlowDisc()
-            drawWave(c.bg)
+        Box(Modifier.fillMaxWidth().height(u * 238.5f).clipToBounds()) {
+            Canvas(Modifier.matchParentSize()) {
+                drawHeroBackground(c.hero, c.heroEnd)
+                drawRings()
+                drawGlowDisc()
+                drawWave(c.bg)
+            }
+            HeroIllustration(u)
         }
     }
 }
@@ -101,5 +114,19 @@ private fun DrawScope.drawGlowDisc() {
             center = center, radius = 60f * s,
         ),
         radius = 60f * s, center = center,
+    )
+}
+
+/** Năm bạn quanh đồng xu: ảnh 117,96 × 102,56 đặt tại (76,02; 62,92), có bóng xanh đậm phía dưới. */
+@Composable
+private fun HeroIllustration(u: Dp) {
+    Box(
+        Modifier.offset(u * (135f - 55.247f), u * (111f - 55.247f)).size(u * 110.494f)
+            .shadow(u * 10f, CircleShape, ambientColor = Color.Transparent, spotColor = Color(0xFF0A1E64).copy(alpha = 0.38f))
+            .background(Color(0xFFDCE7FE), CircleShape),
+    )
+    Image(
+        painterResource(R.drawable.login_crew), contentDescription = null,
+        modifier = Modifier.offset(u * 76.02f, u * 62.92f).size(u * 117.964f, u * 102.557f),
     )
 }
