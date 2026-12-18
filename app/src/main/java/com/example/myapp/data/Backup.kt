@@ -14,8 +14,11 @@ interface BackupRepository {
     /** Sao lưu toàn bộ [data], thay thế các bản sao lưu cũ. */
     suspend fun backup(data: FinanceData): Result<BackupInfo>
 
-    /** Đọc bản sao lưu mới nhất; chỉ trả về khi đọc đủ và hợp lệ. Chưa ghi gì vào máy. */
-    suspend fun restore(): Result<FinanceData>
+    /**
+     * Đọc đúng bản sao lưu [backupId] (không tự chọn bản khác); chỉ trả về khi đọc đủ và hợp lệ.
+     * Chưa ghi gì vào máy.
+     */
+    suspend fun restore(backupId: String): Result<FinanceData>
 }
 
 /** Lỗi có thông báo tiếng Việt, hiển thị thẳng cho người dùng. */

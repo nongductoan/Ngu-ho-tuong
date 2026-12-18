@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -205,6 +206,8 @@ private class BackupFakeFinance(initial: FinanceData = sample) : FinanceReposito
 
 private class BackupFakeRepo : BackupRepository {
     var stored: FinanceData? = null
+    val saved = mutableMapOf<String, FinanceData>() // chỉ giữ bản mới nhất, như Firestore sau khi dọn bản cũ
+    var lastRestoreId: String? = null
     var info: BackupInfo? = null
     var failWith: String? = null
     var gate: CompletableDeferred<Unit>? = null
@@ -219,15 +222,19 @@ private class BackupFakeRepo : BackupRepository {
         failWith?.let { return Result.failure(BackupException(it)) }
         backups++
         stored = data
+        saved.clear()
+        saved["b$backups"] = data
         val i = BackupInfo("b$backups", 1_000L * backups, BackupCodec.encode(data).counts)
         info = i
         return Result.success(i)
     }
 
-    override suspend fun restore(): Result<FinanceData> {
+    override suspend fun restore(backupId: String): Result<FinanceData> {
         failWith?.let { return Result.failure(BackupException(it)) }
         restores++
-        return stored?.let { Result.success(it) } ?: Result.failure(BackupException("Chưa có bản sao lưu nào."))
+        lastRestoreId = backupId
+        return saved[backupId]?.let { Result.success(it) }
+            ?: Result.failure(BackupException("Bản sao lưu này không còn nữa."))
     }
 }
 
@@ -306,6 +313,47 @@ class BackupViewModelTest {
         assertEquals(sample.copy(groups = listOf(group)), finance.data.value)
         assertNotNull(vm.message)
         assertNull(vm.error)
+    }
+
+    @Test fun restoresExactlyTheBackupTheUserConfirmed() {
+        val finance = BackupFakeFinance()
+        val backup = BackupFakeRepo()
+        val vm = BackupViewModel(finance, backup)
+        vm.backupNow() // b1 = sample
+        vm.askRestore()
+        assertEquals("b1", vm.restoreTarget?.id)
+
+        // Giữa lúc hộp thoại đang mở, thiết bị khác sao lưu bản mới hơn.
+        val newer = sample.copy(wallets = listOf(Wallet("cash", "Khác", 1, "cash")), txns = emptyList())
+        runBlocking { backup.backup(newer) }
+
+        vm.confirmRestore()
+
+        assertEquals("b1", backup.lastRestoreId) // không tự nhảy sang b2
+        // b1 đã bị thay thế nên không còn: báo lỗi, không ghi gì, và cập nhật lại bản mới nhất.
+        assertEquals("Bản sao lưu này không còn nữa.", vm.error)
+        assertEquals(sample, finance.data.value)
+        assertEquals("b2", vm.info?.id)
+    }
+
+    @Test fun restoreUsesTheConfirmedIdWhenItStillExists() {
+        val finance = BackupFakeFinance()
+        val backup = BackupFakeRepo()
+        val vm = BackupViewModel(finance, backup)
+        vm.backupNow()
+        finance.update { it.copy(txns = emptyList()) }
+        vm.askRestore()
+        vm.confirmRestore()
+        assertEquals("b1", backup.lastRestoreId)
+        assertEquals(sample.txns, finance.data.value.txns)
+        assertFalse(vm.confirmingRestore)
+    }
+
+    @Test fun confirmWithoutAskingDoesNothing() {
+        val backup = BackupFakeRepo()
+        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        vm.confirmRestore()
+        assertEquals(0, backup.restores)
     }
 
     @Test fun failedRestoreLeavesLocalDataUntouched() {

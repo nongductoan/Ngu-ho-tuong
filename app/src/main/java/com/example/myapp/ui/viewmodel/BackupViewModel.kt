@@ -37,8 +37,11 @@ class BackupViewModel(
     var error by mutableStateOf<String?>(null)
         private set
 
-    var confirmingRestore by mutableStateOf(false)
+    /** Bản sao lưu người dùng đang được hỏi xác nhận khôi phục; khôi phục đúng bản này. */
+    var restoreTarget by mutableStateOf<BackupInfo?>(null)
         private set
+
+    val confirmingRestore: Boolean get() = restoreTarget != null
 
     val busy: Boolean get() = task != null
 
@@ -64,23 +67,28 @@ class BackupViewModel(
 
     /** Khôi phục ghi đè dữ liệu trên máy nên phải được người dùng xác nhận trước. */
     fun askRestore() {
-        if (!busy && info != null) confirmingRestore = true
+        if (!busy) restoreTarget = info
     }
 
     fun cancelRestore() {
-        confirmingRestore = false
+        restoreTarget = null
     }
 
     fun confirmRestore() {
-        confirmingRestore = false
+        val target = restoreTarget ?: return
+        restoreTarget = null
         launchTask(BackupTask.Restore) {
-            backup.restore()
+            backup.restore(target.id)
                 .onSuccess { restored ->
                     // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
                     finance.update { restored.copy(groups = it.groups) }
                     message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví."
                 }
-                .onFailure { error = it.message }
+                .onFailure {
+                    error = it.message
+                    // Có thể bản đó đã bị thay bằng bản mới hơn: cập nhật lại để người dùng thấy.
+                    backup.latest().onSuccess { latest -> info = latest }
+                }
         }
     }
 

@@ -118,7 +118,7 @@ fun BackupScreen() {
         }
     }
 
-    if (vm.confirmingRestore && info != null) {
+    vm.restoreTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { vm.cancelRestore() },
             icon = { Icon(Icons.Rounded.CloudDownload, null) },
@@ -126,7 +126,7 @@ fun BackupScreen() {
             text = {
                 Text(
                     "Toàn bộ ví, giao dịch, ngân sách, mục tiêu và danh mục trên máy sẽ bị thay bằng bản sao lưu lúc " +
-                        "${backupTime(info.createdAtMillis)}. Những thay đổi sau thời điểm đó sẽ mất.",
+                        "${backupTime(target.createdAtMillis)}. Những thay đổi sau thời điểm đó sẽ mất.",
                 )
             },
             confirmButton = { TextButton({ vm.confirmRestore() }) { Text("Khôi phục") } },

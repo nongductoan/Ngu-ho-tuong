@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.myapp.domain.FinanceData
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -88,9 +89,14 @@ class FirestoreBackupRepository(
         BackupInfo(ref.id, createdAt, payload.counts)
     }
 
-    override suspend fun restore(): Result<FinanceData> = guarded(TRANSFER_TIMEOUT_MS) {
+    override suspend fun restore(backupId: String): Result<FinanceData> = guarded(TRANSFER_TIMEOUT_MS) {
         val uid = uid()
-        val meta = latestOf(readMetas(uid)) ?: throw BackupException("Chưa có bản sao lưu nào.")
+        val doc = backups(uid).document(backupId).get(Source.SERVER).await()
+        if (!doc.exists()) {
+            throw BackupException("Bản sao lưu này không còn nữa (có thể đã được thay bằng bản mới hơn). Hãy tải lại.")
+        }
+        val meta = metaOf(doc)
+        if (!meta.complete) throw BackupException("Bản sao lưu này chưa hoàn tất.")
         if (meta.schema > BackupCodec.SCHEMA) {
             throw BackupException("Bản sao lưu do phiên bản ứng dụng mới hơn tạo ra. Hãy cập nhật ứng dụng.")
         }
@@ -128,15 +134,15 @@ class FirestoreBackupRepository(
         auth.session.value?.uid?.takeIf { it.isNotBlank() } ?: throw BackupException("Vui lòng đăng nhập lại.")
 
     private suspend fun readMetas(uid: String): List<Meta> =
-        backups(uid).get(Source.SERVER).await().documents.map { d ->
-            Meta(
-                id = d.id,
-                complete = d.getString("status") == STATUS_COMPLETE,
-                createdAtMillis = d.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
-                schema = (d.getLong("schema") ?: 0L).toInt(),
-                counts = countsOf(d.get("counts")),
-            )
-        }
+        backups(uid).get(Source.SERVER).await().documents.map(::metaOf)
+
+    private fun metaOf(d: DocumentSnapshot) = Meta(
+        id = d.id,
+        complete = d.getString("status") == STATUS_COMPLETE,
+        createdAtMillis = d.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+        schema = (d.getLong("schema") ?: 0L).toInt(),
+        counts = countsOf(d.get("counts")),
+    )
 
     private fun latestOf(metas: List<Meta>): Meta? =
         metas.filter { it.complete && it.counts != null }.maxByOrNull { it.createdAtMillis }
