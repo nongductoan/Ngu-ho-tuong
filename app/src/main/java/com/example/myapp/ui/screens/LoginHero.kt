@@ -1,0 +1,55 @@
+package com.example.myapp.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.example.myapp.ui.theme.AppTheme
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Phần đầu màn đăng nhập theo thiết kế Figma (khung 270 × 238,5, tỉ lệ 360 × 318 dp).
+ * Mọi kích thước đo theo "đơn vị thiết kế" u = chiều rộng / 270 để co giãn theo màn hình.
+ */
+@Composable
+fun LoginHero(modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val u = maxWidth / 270f
+        Canvas(Modifier.fillMaxWidth().height(u * 238.5f)) {
+            drawHeroBackground(c.hero, c.heroEnd)
+        }
+    }
+}
+
+/** Nền gradient xanh 162° kèm ba vệt sáng tròn như thiết kế. */
+private fun DrawScope.drawHeroBackground(start: Color, end: Color) {
+    val s = size.width / 270f
+    val angle = Math.toRadians(162.18)
+    val dx = sin(angle).toFloat()
+    val dy = (-cos(angle)).toFloat()
+    val half = (abs(size.width * dx) + abs(size.height * dy)) / 2f
+    val mid = Offset(size.width / 2f, size.height / 2f)
+    drawRect(
+        Brush.linearGradient(
+            0.085f to start, 0.915f to end,
+            start = Offset(mid.x - dx * half, mid.y - dy * half),
+            end = Offset(mid.x + dx * half, mid.y + dy * half),
+        ),
+    )
+    glow(Color(0xFF14389F).copy(alpha = 0.65f), Offset(108f * s, 238.5f * s), 158.6f * s)
+    glow(Color(0xFF7896FF).copy(alpha = 0.55f), Offset(259.2f * s, 104.94f * s), 140f * s)
+    glow(Color(0xFF60BEFF).copy(alpha = 0.55f), Offset(32.4f * s, 42.93f * s), 141.6f * s)
+}
+
+private fun DrawScope.glow(color: Color, center: Offset, radius: Float) {
+    drawRect(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), center = center, radius = radius))
+}

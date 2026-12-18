@@ -105,11 +105,12 @@ fun LoginScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
+    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
+    LoginHero()
     Column(
-        Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 24.dp),
+        Modifier.padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GradientMark(Icons.Rounded.AccountBalanceWallet, 64.dp)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Đăng nhập", style = AppType.headline, color = c.text)
             Text("Đăng nhập để tiếp tục. Dữ liệu chi tiêu hiện lưu trên máy này.", style = AppType.body, color = c.textMuted)
@@ -126,6 +127,7 @@ fun LoginScreen() {
             Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted)
             Text("Đăng ký", style = AppType.labelLarge, color = c.primary, modifier = Modifier.clickable { nav.push(Route.Register) })
         }
+    }
     }
 }
 
