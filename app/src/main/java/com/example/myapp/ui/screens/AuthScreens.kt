@@ -108,21 +108,20 @@ fun LoginScreen() {
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
         LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
         LoginTitle()
-        Column(
-            Modifier.padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            AppField("Email", vm.email, { vm.email = it }, placeholder = "ten@email.com", error = vm.emailError, keyboardType = KeyboardType.Email, leading = Icons.Rounded.Mail)
-            AppField("Mật khẩu", vm.password, vm::onPassword, placeholder = "Nhập mật khẩu", error = vm.passwordError, password = true, leading = Icons.Rounded.Lock)
-            Text(
-                "Quên mật khẩu?", style = AppType.labelLarge, color = c.primary,
-                modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable { nav.push(Route.Forgot) }.padding(horizontal = 12.dp, vertical = 12.dp),
-            )
-            AppButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
-                Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted)
-                Text("Đăng ký", style = AppType.labelLarge, color = c.primary, modifier = Modifier.clickable { nav.push(Route.Register) })
+        LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppField("Email", vm.email, { vm.email = it }, placeholder = "ten@email.com", error = vm.emailError, keyboardType = KeyboardType.Email, leading = Icons.Rounded.Mail)
+                AppField("Mật khẩu", vm.password, vm::onPassword, placeholder = "Nhập mật khẩu", error = vm.passwordError, password = true, leading = Icons.Rounded.Lock)
+                Text(
+                    "Quên mật khẩu?", style = AppType.labelLarge, color = c.primary,
+                    modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable { nav.push(Route.Forgot) }.padding(horizontal = 12.dp, vertical = 12.dp),
+                )
+                AppButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp), horizontalArrangement = Arrangement.Center) {
+            Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted)
+            Text("Đăng ký", style = AppType.labelLarge, color = c.primary, modifier = Modifier.clickable { nav.push(Route.Register) })
         }
     }
 }
