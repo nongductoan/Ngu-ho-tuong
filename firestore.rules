@@ -329,7 +329,14 @@ service cloud.firestore {
           && request.resource.data.schema is int
           && request.resource.data.status == 'uploading'
           && request.resource.data.createdAt == request.time
-          && request.resource.data.counts is map;
+          && request.resource.data.counts is map
+          && request.resource.data.counts.keys().hasOnly([
+                'wallets',
+                'txns',
+                'budgets',
+                'goals',
+                'categories'
+          ]);
 
       allow update: if owner()
           && resource.data.status == 'uploading'
@@ -340,9 +347,18 @@ service cloud.firestore {
 
       // wallets, txns, budgets, goals, categories
       match /{collectionName}/{itemId} {
+        // Chỉ được thêm dữ liệu vào bản sao lưu cha đang ở trạng thái 'uploading'
+        // (đã tồn tại và chưa hoàn tất), nên bản 'complete' không bị sửa lén.
+        function parentUploading() {
+          return get(
+              /databases/$(database)/documents/users/$(uid)/backups/$(backupId)
+          ).data.status == 'uploading';
+        }
+
         allow read, delete: if owner();
 
         allow create: if owner()
+            && parentUploading()
             && collectionName in [
                   'wallets',
                   'txns',
