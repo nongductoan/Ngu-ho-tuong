@@ -10,6 +10,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.draw.clipToBounds
 import com.example.myapp.ui.theme.AppTheme
 import kotlin.math.abs
 import kotlin.math.cos
@@ -24,8 +27,9 @@ fun LoginHero(modifier: Modifier = Modifier) {
     val c = AppTheme.colors
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u = maxWidth / 270f
-        Canvas(Modifier.fillMaxWidth().height(u * 238.5f)) {
+        Canvas(Modifier.fillMaxWidth().height(u * 238.5f).clipToBounds()) {
             drawHeroBackground(c.hero, c.heroEnd)
+            drawWave(c.bg)
         }
     }
 }
@@ -52,4 +56,22 @@ private fun DrawScope.drawHeroBackground(start: Color, end: Color) {
 
 private fun DrawScope.glow(color: Color, center: Offset, radius: Float) {
     drawRect(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), center = center, radius = radius))
+}
+
+// Hai lớp sóng ở chân phần đầu (khung 270 × 52,5 đặt tại y = 188,25 của thiết kế).
+private val WaveBack = PathParser()
+    .parsePathString("M0 25.5C45 2.99999 90 5.99999 142.5 22.5C195 39 232.5 43.5 270 16.5V52.5H0V25.5Z").toPath()
+private val WaveFront = PathParser()
+    .parsePathString("M0 36C52.5 16.5 97.5 22.5 150 36C202.5 49.5 232.5 49.5 270 30V52.5H0V36Z").toPath()
+
+/** Lớp sóng sau mờ trắng 16%, lớp sóng trước trùng màu nền để phần đầu "chảy" vào thân trang. */
+private fun DrawScope.drawWave(background: Color) {
+    val s = size.width / 270f
+    withTransform({
+        translate(0f, 188.25f * s)
+        scale(s, s, pivot = Offset.Zero)
+    }) {
+        drawPath(WaveBack, Color.White.copy(alpha = 0.16f))
+        drawPath(WaveFront, background)
+    }
 }
