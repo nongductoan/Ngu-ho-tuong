@@ -48,6 +48,7 @@ fun LoginHero(modifier: Modifier = Modifier) {
             }
             HeroIllustration(u)
             HeroSparkles(u)
+            HeroCoins(u)
         }
     }
 }
@@ -137,4 +138,21 @@ private fun HeroIllustration(u: Dp) {
 private fun HeroSparkles(u: Dp) {
     Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(u * 69f, u * 55.5f).size(u * 9f))
     Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(u * 202.5f, u * 123f).size(u * 7.5f))
+}
+
+/** Ba đồng xu vàng nổi (19,5 / 13,5 / 10,5) với bóng xanh đậm nhẹ. */
+@Composable
+private fun HeroCoins(u: Dp) {
+    Coin(u, x = 34.5f, y = 88.5f, size = 19.5f)
+    Coin(u, x = 222f, y = 69f, size = 13.5f)
+    Coin(u, x = 229.5f, y = 160.5f, size = 10.5f)
+}
+
+@Composable
+private fun Coin(u: Dp, x: Float, y: Float, size: Float) {
+    Image(
+        painterResource(R.drawable.login_coin), null,
+        Modifier.offset(u * x, u * y).size(u * size)
+            .shadow(u * (size / 6f), CircleShape, ambientColor = Color.Transparent, spotColor = Color(0xFF0A1E64).copy(alpha = 0.28f)),
+    )
 }
