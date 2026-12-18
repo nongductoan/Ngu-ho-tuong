@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -109,7 +110,7 @@ fun LoginScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).imePadding()) {
         // Cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn hơn màn hình.
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
             LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
