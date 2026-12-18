@@ -626,6 +626,7 @@ fun CategoryGrid(categories: List<Category>, selectedId: String, onSelect: (Stri
                 row.forEach { cat ->
                     val on = cat.id == selectedId
                     val (bg, fg) = pastelFor(cat.id)
+                    val brandKey = brandKeyOf(cat.icon)
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                             .selectable(on, role = Role.RadioButton) { onSelect(cat.id) }
@@ -635,9 +636,11 @@ fun CategoryGrid(categories: List<Category>, selectedId: String, onSelect: (Stri
                     ) {
                         Box(
                             Modifier.size(60.dp).then(if (on) Modifier.border(2.5.dp, c.primary, CircleShape) else Modifier)
-                                .padding(5.dp).clip(CircleShape).background(bg),
+                                .padding(5.dp).clip(CircleShape).background(if (brandKey != null) c.primaryDeep else bg),
                             contentAlignment = Alignment.Center,
-                        ) { Icon(cat.icon, null, tint = fg, modifier = Modifier.size(24.dp)) }
+                        ) {
+                            if (brandKey != null) BrandIcon(brandKey, 28.dp) else Icon(cat.icon, null, tint = fg, modifier = Modifier.size(24.dp))
+                        }
                         Text(
                             cat.name, style = if (on) AppType.labelLarge else AppType.labelMedium, color = if (on) c.primary else c.text,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
