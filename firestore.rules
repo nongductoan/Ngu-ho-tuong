@@ -145,8 +145,10 @@ service cloud.firestore {
                 'paidBy',
                 'participants',
                 'author',
-                'createdAt'
+                'createdAt',
+                'categoryId'
           ])
+              && (!('categoryId' in d) || (d.categoryId is string && d.categoryId.trim().size() > 0 && d.categoryId.size() <= 40))
 
               && d.author == request.auth.uid
 
