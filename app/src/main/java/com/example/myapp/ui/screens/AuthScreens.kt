@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -111,8 +112,8 @@ fun LoginScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
     BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).imePadding()) {
-        // Cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn hơn màn hình.
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+        // Rộng tối đa 420dp để xoay ngang không kéo giãn hero; cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn hơn màn hình.
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
             LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
             LoginTitle()
             LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {

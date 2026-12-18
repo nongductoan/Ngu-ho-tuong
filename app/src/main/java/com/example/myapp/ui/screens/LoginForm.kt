@@ -123,7 +123,7 @@ fun LoginField(
                 .clip(shape).background(c.container)
                 .border(BorderStroke(1.dp, borderColor), shape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focus.requestFocus() }
-                .padding(start = 10.dp, end = 14.dp),
+                .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
