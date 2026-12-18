@@ -11,8 +11,13 @@ interface BackupRepository {
     /** Bản sao lưu hoàn chỉnh mới nhất; `null` nếu chưa có. */
     suspend fun latest(): Result<BackupInfo?>
 
-    /** Sao lưu toàn bộ [data], thay thế các bản sao lưu cũ. */
-    suspend fun backup(data: FinanceData): Result<BackupInfo>
+    /**
+     * Sao lưu toàn bộ [data], thay thế các bản sao lưu cũ.
+     *
+     * [replacing] là id bản mới nhất mà người dùng đã thấy và đồng ý thay thế (`null` nếu chưa có bản nào).
+     * Nếu trên cloud đã có bản khác (ví dụ thiết bị khác vừa sao lưu) thì từ chối, không ghi gì.
+     */
+    suspend fun backup(data: FinanceData, replacing: String?): Result<BackupInfo>
 
     /**
      * Đọc đúng bản sao lưu [backupId] (không tự chọn bản khác); chỉ trả về khi đọc đủ và hợp lệ.
@@ -33,6 +38,9 @@ data class BackupCounts(
 ) {
     val total: Int get() = wallets + txns + budgets + goals + categories
 }
+
+/** Số lượng từng loại dữ liệu đang có trên máy. */
+fun FinanceData.backupCounts() = BackupCounts(wallets.size, txns.size, budgets.size, goals.size, categories.size)
 
 data class BackupInfo(
     val id: String,

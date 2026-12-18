@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.myapp.data.BackupInfo
 import com.example.myapp.data.BackupRepository
 import com.example.myapp.data.FinanceRepository
+import com.example.myapp.data.backupCounts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -44,26 +45,70 @@ class BackupViewModel(
 
     val confirmingRestore: Boolean get() = restoreTarget != null
 
+    /** Bản sao lưu sẽ bị thay thế nếu người dùng xác nhận; `null` nếu không đang hỏi. */
+    var overwriteTarget by mutableStateOf<BackupInfo?>(null)
+        private set
+
+    val confirmingOverwrite: Boolean get() = overwriteTarget != null
+
+    /**
+     * Dữ liệu trên máy ít hơn bản sao lưu sắp bị thay: dấu hiệu vừa cài lại app
+     * (chỉ có dữ liệu mặc định) hoặc đã xóa nhiều. Khi đó nên khôi phục trước thay vì sao lưu đè.
+     */
+    val overwriteLosesData: Boolean
+        get() = overwriteTarget?.let { finance.data.value.backupCounts().total < it.counts.total } ?: false
+
     val busy: Boolean get() = task != null
 
     init {
         refresh()
     }
 
-    fun refresh() = launchTask(BackupTask.Checking) {
+    fun refresh() = launchTask(BackupTask.Checking) { checkLatest() }
+
+    private suspend fun checkLatest() {
         backup.latest()
             .onSuccess { info = it; checked = true }
             .onFailure { error = it.message }
     }
 
-    fun backupNow() = launchTask(BackupTask.Backup) {
-        backup.backup(finance.data.value)
+    /**
+     * Bấm "Sao lưu ngay". Nếu đã có bản sao lưu thì phải được xác nhận mới ghi đè, để dữ liệu mặc định
+     * sau khi cài lại app không vô tình thay bản sao lưu đang có.
+     */
+    fun askBackup() {
+        if (busy) return
+        if (!checked) {
+            // Chưa biết trên cloud có gì: kiểm tra trước, xong mới quyết định.
+            launchTask(BackupTask.Checking, onDone = { if (checked) askBackup() }) { checkLatest() }
+            return
+        }
+        val existing = info
+        if (existing == null) startBackup(replacing = null) else overwriteTarget = existing
+    }
+
+    fun cancelOverwrite() {
+        overwriteTarget = null
+    }
+
+    fun confirmOverwrite() {
+        val target = overwriteTarget ?: return
+        overwriteTarget = null
+        startBackup(replacing = target.id)
+    }
+
+    private fun startBackup(replacing: String?) = launchTask(BackupTask.Backup) {
+        backup.backup(finance.data.value, replacing)
             .onSuccess {
                 info = it
                 checked = true
                 message = "Đã sao lưu ${it.counts.txns} giao dịch và ${it.counts.wallets} ví."
             }
-            .onFailure { error = it.message }
+            .onFailure {
+                error = it.message
+                // Có thể thiết bị khác vừa sao lưu: cập nhật lại để người dùng thấy bản hiện có.
+                backup.latest().onSuccess { latest -> info = latest }
+            }
     }
 
     /** Khôi phục ghi đè dữ liệu trên máy nên phải được người dùng xác nhận trước. */
@@ -100,7 +145,7 @@ class BackupViewModel(
         }
     }
 
-    private fun launchTask(kind: BackupTask, block: suspend () -> Unit) {
+    private fun launchTask(kind: BackupTask, onDone: () -> Unit = {}, block: suspend () -> Unit) {
         if (busy) return
         task = kind
         message = null
@@ -111,6 +156,7 @@ class BackupViewModel(
             } finally {
                 task = null
             }
+            onDone()
         }
     }
 }

@@ -92,7 +92,7 @@ fun BackupScreen() {
 
             AppButton(
                 text = if (vm.task == BackupTask.Backup) "Đang sao lưu..." else "Sao lưu ngay",
-                onClick = { vm.backupNow() },
+                onClick = { vm.askBackup() },
                 enabled = !vm.busy,
                 icon = Icons.Rounded.CloudUpload,
             )
@@ -116,6 +116,32 @@ fun BackupScreen() {
                 )
             }
         }
+    }
+
+    vm.overwriteTarget?.let { target ->
+        val risky = vm.overwriteLosesData
+        AlertDialog(
+            onDismissRequest = { vm.cancelOverwrite() },
+            icon = { Icon(Icons.Rounded.CloudUpload, null) },
+            title = { Text("Thay thế bản sao lưu hiện có?") },
+            text = {
+                Text(
+                    "Trên đám mây đang có bản sao lưu lúc ${backupTime(target.createdAtMillis)} " +
+                        "(${target.counts.txns} giao dịch, ${target.counts.wallets} ví). " +
+                        "Sao lưu sẽ thay hoàn toàn bản đó bằng dữ liệu trên máy (${data.txns.size} giao dịch, ${data.wallets.size} ví)." +
+                        if (risky) {
+                            "\n\nDữ liệu trên máy ÍT hơn bản sao lưu. Nếu bạn vừa cài lại ứng dụng, " +
+                                "hãy chọn Khôi phục trước, đừng sao lưu đè."
+                        } else {
+                            ""
+                        },
+                )
+            },
+            confirmButton = {
+                TextButton({ vm.confirmOverwrite() }) { Text(if (risky) "Vẫn thay thế" else "Thay thế") }
+            },
+            dismissButton = { TextButton({ vm.cancelOverwrite() }) { Text("Hủy") } },
+        )
     }
 
     vm.restoreTarget?.let { target ->
