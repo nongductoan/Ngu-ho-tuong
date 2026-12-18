@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
@@ -29,6 +31,7 @@ fun LoginHero(modifier: Modifier = Modifier) {
         val u = maxWidth / 270f
         Canvas(Modifier.fillMaxWidth().height(u * 238.5f).clipToBounds()) {
             drawHeroBackground(c.hero, c.heroEnd)
+            drawRings()
             drawWave(c.bg)
         }
     }
@@ -74,4 +77,15 @@ private fun DrawScope.drawWave(background: Color) {
         drawPath(WaveBack, Color.White.copy(alpha = 0.16f))
         drawPath(WaveFront, background)
     }
+}
+
+/** Hai vòng tròn đồng tâm sau minh họa: vòng ngoài nét đứt, vòng trong nét liền (tâm tại 135; 112,5). */
+private fun DrawScope.drawRings() {
+    val s = size.width / 270f
+    val center = Offset(135f * s, 112.5f * s)
+    drawCircle(
+        Color.White.copy(alpha = 0.16f), radius = 91.5f * s, center = center,
+        style = Stroke(width = 0.6f * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.4f * s, 2.4f * s))),
+    )
+    drawCircle(Color.White.copy(alpha = 0.22f), radius = 72.375f * s, center = center, style = Stroke(width = 0.6f * s))
 }
