@@ -371,6 +371,7 @@ fun toneColors(tone: Tone): Pair<Color, Color> {
 /** Vùng chứa icon tròn 40dp (leading của list item M3). */
 @Composable
 fun IconBadge(icon: ImageVector, tone: Tone = Tone.Primary, size: Dp = 40.dp) {
+    if (tone == Tone.Plain) brandKeyOf(icon)?.let { BrandIcon(it, 28.dp); return }
     val (bg, fg) = toneColors(tone)
     Box(Modifier.size(if (tone == Tone.Plain) 24.dp else size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(if (tone == Tone.Plain || size >= 48.dp) 24.dp else 22.dp))
