@@ -7,9 +7,11 @@ import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -37,7 +39,12 @@ interface FinanceRepository {
     suspend fun closeUser()
 }
 
-class RoomFinanceRepository(private val context: Context) : FinanceRepository {
+class RoomFinanceRepository(
+    /** Mở DAO của tài khoản theo Firebase UID (tách ra để kiểm thử mà không cần Android). */
+    private val daoFor: (uid: String) -> DataDao,
+) : FinanceRepository {
+    constructor(context: Context) : this({ uid -> DataDatabase.forUser(context, uid).dao() })
+
     private val state = MutableStateFlow(FinanceData())
     override val data = state.asStateFlow()
     private val scope = CoroutineScope(
@@ -84,6 +91,8 @@ class RoomFinanceRepository(private val context: Context) : FinanceRepository {
 
     override suspend fun updateAndAwait(change: (FinanceData) -> FinanceData) {
         withContext(Dispatchers.IO) {
+            ensureActive() // đã bị hủy thì không đụng vào dữ liệu
+
             val (dao, before, after) = synchronized(stateLock) {
                 val active = currentDao ?: throw IllegalStateException("Chưa đăng nhập")
                 val old = state.value
@@ -91,20 +100,23 @@ class RoomFinanceRepository(private val context: Context) : FinanceRepository {
                 state.value = new
                 Triple(active, old, new)
             }
-            try {
-                dbMutex.withLock {
-                    check(currentDao === dao) { "Phiên đăng nhập đã thay đổi" }
-                    saveIfChanged(dao, state.value)
+
+            // Từ đây RAM đã đổi, nên việc ghi Room (và hoàn lại nếu lỗi) phải làm cho xong dù coroutine
+            // bị hủy. Nếu dừng giữa chừng thì RAM và Room sẽ lệch nhau: RAM có dữ liệu khôi phục mà Room
+            // chưa có, hoặc ngược lại. Việc hủy được áp dụng ngay sau khối này.
+            withContext(NonCancellable) {
+                try {
+                    dbMutex.withLock {
+                        check(currentDao === dao) { "Phiên đăng nhập đã thay đổi" }
+                        saveIfChanged(dao, state.value)
+                    }
+                } catch (e: Exception) {
+                    synchronized(stateLock) {
+                        // Chỉ hoàn lại nếu chưa có thay đổi nào khác chen vào.
+                        if (currentDao === dao && state.value === after) state.value = before
+                    }
+                    throw e
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("FinanceRepository", "Không thể lưu dữ liệu", e)
-                synchronized(stateLock) {
-                    // Chỉ hoàn lại nếu chưa có thay đổi nào khác chen vào.
-                    if (currentDao === dao && state.value === after) state.value = before
-                }
-                throw e
             }
         }
     }
@@ -130,9 +142,7 @@ class RoomFinanceRepository(private val context: Context) : FinanceRepository {
             flushAndClear()
 
             // Mở database theo UID
-            val dao = DataDatabase
-                .forUser(context, session.uid)
-                .dao()
+            val dao = daoFor(session.uid)
 
             val saved = dao.load()
 
