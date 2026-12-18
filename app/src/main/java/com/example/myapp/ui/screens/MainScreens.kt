@@ -248,8 +248,8 @@ fun OverviewScreen() {
             }
             // Thu / chi tháng: hai thẻ trắng
             Row(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MonthStat(Icons.Rounded.SouthWest, 4, "Thu tháng $currentMonth", if (hide) "••••" else monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
-                MonthStat(Icons.Rounded.NorthEast, 7, "Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
+                MonthStat(Icons.Rounded.SouthWest, "Thu tháng $currentMonth", if (hide) "••••" else monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
+                MonthStat(Icons.Rounded.NorthEast, "Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
             }
             // Tiện ích: lưới 4 cột biểu tượng tròn màu nhạt
             Column(pad) {
@@ -312,15 +312,14 @@ private fun HeroAction(icon: ImageVector, label: String, modifier: Modifier, onC
 }
 
 @Composable
-private fun MonthStat(icon: ImageVector, tone: Int, label: String, value: String, modifier: Modifier) {
+private fun MonthStat(icon: ImageVector, label: String, value: String, modifier: Modifier) {
     val c = AppTheme.colors
-    val (bg, fg) = c.pastels[tone] // 4 = xanh lá (thu), 7 = đỏ nhạt (chi)
     Row(
         modifier.clip(RoundedCornerShape(20.dp)).background(c.card).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+        Box(Modifier.size(36.dp).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
+            Icon(icon, null, modifier = Modifier.size(20.dp))
         }
         Column {
             Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
