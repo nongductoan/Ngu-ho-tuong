@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
@@ -114,8 +115,8 @@ fun LoginScreen() {
                 LoginField("Email", vm.email, { vm.email = it }, "ten@email.com", R.drawable.login_ic_mail, error = vm.emailError, keyboardType = KeyboardType.Email)
                 LoginField("Mật khẩu", vm.password, vm::onPassword, "Nhập mật khẩu", R.drawable.login_ic_lock, error = vm.passwordError, password = true)
                 Text(
-                    "Quên mật khẩu?", style = AppType.labelLarge, color = c.primary,
-                    modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable { nav.push(Route.Forgot) }.padding(horizontal = 12.dp, vertical = 12.dp),
+                    "Quên mật khẩu?", style = AppType.labelLarge.copy(fontSize = 13.sp), color = c.primary,
+                    modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable(role = Role.Button) { nav.push(Route.Forgot) }.padding(horizontal = 6.dp, vertical = 8.dp),
                 )
                 AppButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
             }
