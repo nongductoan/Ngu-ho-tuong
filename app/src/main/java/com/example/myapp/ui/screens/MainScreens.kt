@@ -52,7 +52,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -762,18 +762,12 @@ fun AccountScreen() {
                     HeroStat(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch tháng 12", "${data.txns.size}", Modifier.weight(1f))
                 }
             }
-            Row(
-                Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).height(32.dp).clip(CircleShape).background(c.card).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.CloudDone, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
-                Text("Đã đồng bộ lúc 09:41", style = AppType.labelLarge, color = c.textMuted)
-            }
             Text("Tài chính", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
                 ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
                 ListRow(Icons.Rounded.Category, "Danh mục", "${data.effectiveCategories.size} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
                 ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan) }, chev)
+                ListRow(Icons.Rounded.CloudUpload, "Sao lưu dữ liệu", "Lưu lên đám mây và khôi phục", Tone.Plain, { nav.push(Route.Backup) }, chev)
             }
             Text("Bảo mật và hiển thị", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {

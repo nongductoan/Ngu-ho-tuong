@@ -1,0 +1,100 @@
+package com.example.myapp.ui.viewmodel
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.myapp.data.BackupInfo
+import com.example.myapp.data.BackupRepository
+import com.example.myapp.data.FinanceRepository
+import kotlinx.coroutines.launch
+
+enum class BackupTask { Checking, Backup, Restore }
+
+/** Màn sao lưu/khôi phục thủ công dữ liệu tài chính lên Firestore. */
+class BackupViewModel(
+    private val finance: FinanceRepository,
+    private val backup: BackupRepository,
+) : ViewModel() {
+    val data = finance.data
+
+    /** Bản sao lưu gần nhất trên cloud; `null` nếu chưa có hoặc chưa kiểm tra xong. */
+    var info by mutableStateOf<BackupInfo?>(null)
+        private set
+
+    /** Việc đang chạy, `null` nếu rảnh. Chỉ cho chạy một việc một lúc. */
+    var task by mutableStateOf<BackupTask?>(null)
+        private set
+
+    /** Đã kiểm tra được cloud (kể cả khi chưa có bản sao lưu nào). */
+    var checked by mutableStateOf(false)
+        private set
+
+    var message by mutableStateOf<String?>(null)
+        private set
+
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    var confirmingRestore by mutableStateOf(false)
+        private set
+
+    val busy: Boolean get() = task != null
+
+    init {
+        refresh()
+    }
+
+    fun refresh() = launchTask(BackupTask.Checking) {
+        backup.latest()
+            .onSuccess { info = it; checked = true }
+            .onFailure { error = it.message }
+    }
+
+    fun backupNow() = launchTask(BackupTask.Backup) {
+        backup.backup(finance.data.value)
+            .onSuccess {
+                info = it
+                checked = true
+                message = "Đã sao lưu ${it.counts.txns} giao dịch và ${it.counts.wallets} ví."
+            }
+            .onFailure { error = it.message }
+    }
+
+    /** Khôi phục ghi đè dữ liệu trên máy nên phải được người dùng xác nhận trước. */
+    fun askRestore() {
+        if (!busy && info != null) confirmingRestore = true
+    }
+
+    fun cancelRestore() {
+        confirmingRestore = false
+    }
+
+    fun confirmRestore() {
+        confirmingRestore = false
+        launchTask(BackupTask.Restore) {
+            backup.restore()
+                .onSuccess { restored ->
+                    // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
+                    finance.update { restored.copy(groups = it.groups) }
+                    message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví."
+                }
+                .onFailure { error = it.message }
+        }
+    }
+
+    private fun launchTask(kind: BackupTask, block: suspend () -> Unit) {
+        if (busy) return
+        task = kind
+        message = null
+        error = null
+        viewModelScope.launch {
+            try {
+                block()
+            } finally {
+                task = null
+            }
+        }
+    }
+}
