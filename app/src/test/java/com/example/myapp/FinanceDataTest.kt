@@ -88,4 +88,26 @@ class FinanceDataTest {
     fun deleteCategoryRejectsCategoryWithTxns() {
         data.deleteCategory("food")
     }
+
+    @Test fun sharedExpenseRoundTripsCategoryId() {
+        val expense = com.example.myapp.data.SharedExpense(
+            id = "e1",
+            title = "Tiền xe",
+            amount = 300_000L,
+            paidByUid = "u1",
+            participantUids = listOf("u1", "u2"),
+            categoryId = "transport",
+            createdAt = 123456L,
+        )
+        val restored = com.example.myapp.data.SharedExpense.fromDocument("e1", expense.toDocument())
+        assertEquals(expense, restored)
+    }
+
+    @Test fun sharedExpenseDefaultsCategoryIdWhenMissing() {
+        val restored = com.example.myapp.data.SharedExpense.fromDocument(
+            "e2",
+            mapOf("title" to "Ăn trưa", "amount" to 100_000L, "paidByUid" to "u1", "participantUids" to listOf("u1")),
+        )
+        assertEquals("food", restored.categoryId)
+    }
 }

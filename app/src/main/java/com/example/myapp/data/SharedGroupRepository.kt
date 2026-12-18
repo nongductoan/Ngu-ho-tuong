@@ -34,4 +34,17 @@ interface SharedGroupRepository {
     suspend fun createGroup(
         name: String
     ): String?
+
+    // Theo dõi danh sách chi tiêu của nhóm trực tuyến
+    fun observeExpenses(groupId: String): Flow<List<SharedExpense>>
+
+    // Thêm khoản chi tiêu vào nhóm trực tuyến
+    suspend fun addExpense(
+        groupId: String,
+        title: String,
+        amount: Long,
+        paidByUid: String,
+        participantUids: List<String>,
+        categoryId: String = "food",
+    ): String?
 }
