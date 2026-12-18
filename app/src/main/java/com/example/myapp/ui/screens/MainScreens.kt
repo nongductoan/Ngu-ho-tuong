@@ -136,15 +136,17 @@ import androidx.compose.runtime.remember
 import com.example.myapp.domain.ReportPeriod
 import kotlin.math.abs
 import com.example.myapp.domain.BudgetLevel
+import com.example.myapp.ui.BrandIcon
+import com.example.myapp.ui.IconTone
 
-private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val brandKey: String)
 
 private val tabs = listOf(
-    NavTab("Tổng quan", Icons.Outlined.Home, Icons.Rounded.Home),
-    NavTab("Báo cáo", Icons.Outlined.BarChart, Icons.Rounded.BarChart),
-    NavTab("Giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong),
-    NavTab("Nhóm", Icons.Outlined.Group, Icons.Rounded.Group),
-    NavTab("Tài khoản", Icons.Outlined.Person, Icons.Rounded.Person),
+    NavTab("Tổng quan", Icons.Outlined.Home, Icons.Rounded.Home, "home"),
+    NavTab("Báo cáo", Icons.Outlined.BarChart, Icons.Rounded.BarChart, "report"),
+    NavTab("Giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, "receipt_long"),
+    NavTab("Nhóm", Icons.Outlined.Group, Icons.Rounded.Group, "group_nav"),
+    NavTab("Tài khoản", Icons.Outlined.Person, Icons.Rounded.Person, "person"),
 )
 
 @Composable
@@ -175,7 +177,7 @@ fun MainScreen() {
                 NavigationBarItem(
                     selected = on,
                     onClick = { nav.tab = i },
-                    icon = { Icon(if (on) t.selectedIcon else t.icon, null) },
+                    icon = { BrandIcon(t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted) },
                     label = {
                         val d = LocalDensity.current
                         CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.3f))) {
