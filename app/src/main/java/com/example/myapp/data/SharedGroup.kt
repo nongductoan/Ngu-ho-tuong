@@ -81,3 +81,45 @@ data class SharedGroup(
         }
     }
 }
+
+data class SharedExpense(
+    val id: String,
+    val title: String,
+    val amount: Long,
+    val paidByUid: String,
+    val participantUids: List<String>,
+    val categoryId: String = "food",
+    val createdAt: Long = 0L,
+) {
+    fun toDocument(): Map<String, Any> = mapOf(
+        "title" to title,
+        "amount" to amount,
+        "paidByUid" to paidByUid,
+        "participantUids" to participantUids,
+        "categoryId" to categoryId,
+        "createdAt" to createdAt,
+    )
+
+    companion object {
+        fun fromDocument(id: String, fields: Map<String, Any?>): SharedExpense {
+            val title = (fields["title"] as? String)?.trim().orEmpty()
+            val amount = (fields["amount"] as? Number)?.toLong() ?: 0L
+            val paidByUid = (fields["paidByUid"] as? String).orEmpty()
+            val participants = (fields["participantUids"] as? List<*>)
+                ?.filterIsInstance<String>()
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            val categoryId = (fields["categoryId"] as? String)?.takeIf { it.isNotBlank() } ?: "food"
+            val createdAt = (fields["createdAt"] as? Number)?.toLong() ?: 0L
+            return SharedExpense(
+                id = id,
+                title = title,
+                amount = amount,
+                paidByUid = paidByUid,
+                participantUids = participants,
+                categoryId = categoryId,
+                createdAt = createdAt,
+            )
+        }
+    }
+}
