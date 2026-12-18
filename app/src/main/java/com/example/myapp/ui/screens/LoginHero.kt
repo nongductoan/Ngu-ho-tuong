@@ -3,10 +3,14 @@ package com.example.myapp.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -35,7 +39,7 @@ import kotlin.math.sin
  * Mọi kích thước đo theo "đơn vị thiết kế" u = chiều rộng / 270 để co giãn theo màn hình.
  */
 @Composable
-fun LoginHero(modifier: Modifier = Modifier) {
+fun LoginHero(modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val c = AppTheme.colors
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u = maxWidth / 270f
@@ -49,6 +53,7 @@ fun LoginHero(modifier: Modifier = Modifier) {
             HeroIllustration(u)
             HeroSparkles(u)
             HeroCoins(u)
+            if (onBack != null) HeroBackButton(u, onBack)
         }
     }
 }
@@ -155,4 +160,17 @@ private fun Coin(u: Dp, x: Float, y: Float, size: Float) {
         Modifier.offset(u * x, u * y).size(u * size)
             .shadow(u * (size / 6f), CircleShape, ambientColor = Color.Transparent, spotColor = Color(0xFF0A1E64).copy(alpha = 0.28f)),
     )
+}
+
+/** Nút quay lại tròn 30 mờ trắng 16% ở góc trên trái, chỉ hiện khi có màn trước để quay về. */
+@Composable
+private fun HeroBackButton(u: Dp, onBack: () -> Unit) {
+    Box(
+        Modifier.offset(u * 12f, u * 27f).size(u * 30f).clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .clickable(onClickLabel = "Quay lại", role = Role.Button, onClick = onBack),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.login_ic_back), "Quay lại", Modifier.size(u * 16.5f))
+    }
 }

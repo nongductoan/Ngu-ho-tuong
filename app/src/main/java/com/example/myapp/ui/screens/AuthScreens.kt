@@ -106,7 +106,7 @@ fun LoginScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
-    LoginHero()
+    LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
     Column(
         Modifier.padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
