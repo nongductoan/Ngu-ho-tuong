@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.myapp.data.BackupCodec
 import com.example.myapp.data.BackupInfo
 import com.example.myapp.data.BackupRepository
 import com.example.myapp.data.FinanceRepository
@@ -78,6 +79,12 @@ class BackupViewModel(
      */
     fun askBackup() {
         if (busy) return
+        // Dữ liệu trên máy hỏng thì không sao lưu, kẻo thay mất bản sao lưu đang tốt.
+        BackupCodec.problemOf(finance.data.value)?.let {
+            message = null
+            error = "Dữ liệu trên máy không hợp lệ nên chưa thể sao lưu: $it"
+            return
+        }
         if (!checked) {
             // Chưa biết trên cloud có gì: kiểm tra trước, xong mới quyết định.
             launchTask(BackupTask.Checking, onDone = { if (checked) askBackup() }) { checkLatest() }

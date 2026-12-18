@@ -73,7 +73,14 @@ object BackupCodec {
     /** Phiên bản định dạng; tăng khi đổi cấu trúc trường. */
     const val SCHEMA = 1
 
-    fun encode(data: FinanceData): BackupPayload = BackupPayload(
+    /**
+     * Chuyển dữ liệu trên máy thành bản sao lưu. Kiểm tra như khi khôi phục, để dữ liệu hỏng
+     * trên máy không bao giờ được đẩy lên thay thế một bản sao lưu đang tốt.
+     * @throws IllegalArgumentException nếu dữ liệu trên máy không hợp lệ.
+     */
+    fun encode(data: FinanceData): BackupPayload = encodeValidated(data.also(::validate))
+
+    private fun encodeValidated(data: FinanceData): BackupPayload = BackupPayload(
         wallets = data.wallets.mapIndexed { i, w ->
             BackupItem(mapOf("pos" to i, "id" to w.id, "name" to w.name, "balance" to w.balance, "iconKey" to w.iconKey))
         },
@@ -144,7 +151,16 @@ object BackupCodec {
         },
     )
 
-    private fun validate(d: FinanceData) {
+    /** Mô tả vấn đề đầu tiên của [data], hoặc `null` nếu hợp lệ. */
+    fun problemOf(data: FinanceData): String? = try {
+        validate(data)
+        null
+    } catch (e: IllegalArgumentException) {
+        e.message
+    }
+
+    /** @throws IllegalArgumentException với mô tả vấn đề đầu tiên tìm thấy. */
+    fun validate(d: FinanceData) {
         requireUnique("ví", d.wallets.map { it.id })
         requireUnique("giao dịch", d.txns.map { it.id.toString() })
         requireUnique("ngân sách", d.budgets.map { it.categoryId })
@@ -157,6 +173,12 @@ object BackupCodec {
                 require(it in walletIds) { "giao dịch ${t.id} chuyển tới ví '$it' không tồn tại" }
             }
             require(FinanceDate.isValid(t.day)) { "giao dịch ${t.id} có ngày không hợp lệ (${t.day})" }
+            if (t.type == TxType.TRANSFER) {
+                require(t.toWalletId != null) { "giao dịch chuyển ví ${t.id} thiếu ví đích" }
+                require(t.toWalletId != t.walletId) {
+                    "giao dịch chuyển ví ${t.id} có ví nguồn và ví đích trùng nhau ('${t.walletId}')"
+                }
+            }
         }
     }
 

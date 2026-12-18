@@ -61,13 +61,19 @@ class FirestoreBackupRepository(
 
     override suspend fun backup(data: FinanceData, replacing: String?): Result<BackupInfo> = guarded(TRANSFER_TIMEOUT_MS) {
         val uid = uid()
+        // Kiểm tra dữ liệu trên máy trước mọi thao tác mạng, để dữ liệu hỏng không thay bản sao lưu tốt.
+        val payload = try {
+            BackupCodec.encode(data)
+        } catch (e: IllegalArgumentException) {
+            throw BackupException("Dữ liệu trên máy không hợp lệ nên chưa thể sao lưu: ${e.message}", e)
+        }
+
         // Đọc từ máy chủ trước khi ghi: vừa kiểm tra có mạng, vừa biết các bản cũ cần dọn.
         val old = readMetas(uid)
         if (latestOf(old)?.id != replacing) {
             throw BackupException("Bản sao lưu trên đám mây đã thay đổi (có thể từ thiết bị khác). Hãy kiểm tra lại rồi sao lưu.")
         }
 
-        val payload = BackupCodec.encode(data)
         val ref = backups(uid).document()
         ref.set(
             mapOf(

@@ -138,6 +138,46 @@ class BackupCodecTest {
     }
 }
 
+/** Dữ liệu hỏng trên máy không được đưa vào bản sao lưu. */
+class BackupEncodeValidationTest {
+    private fun rejects(data: FinanceData, mention: String) {
+        try {
+            BackupCodec.encode(data)
+            fail("phải từ chối sao lưu ($mention)")
+        } catch (e: IllegalArgumentException) {
+            assertTrue("thông báo '${e.message}' phải nhắc tới '$mention'", e.message!!.contains(mention))
+        }
+        assertTrue(BackupCodec.problemOf(data)!!.contains(mention))
+    }
+
+    private fun withTxn(t: Txn) = sample.copy(txns = sample.txns + t)
+
+    @Test fun validDataPasses() {
+        assertNull(BackupCodec.problemOf(sample))
+        BackupCodec.encode(sample)
+    }
+
+    @Test fun transferWithoutDestinationIsRejected() =
+        rejects(withTxn(Txn(200, "x", "transfer", "cash", null, 1, TxType.TRANSFER, 20261216)), "thiếu ví đích")
+
+    @Test fun transferToSameWalletIsRejected() =
+        rejects(withTxn(Txn(200, "x", "transfer", "cash", "cash", 1, TxType.TRANSFER, 20261216)), "trùng nhau")
+
+    @Test fun transferToMissingWalletIsRejected() =
+        rejects(withTxn(Txn(200, "x", "transfer", "cash", "khong-co", 1, TxType.TRANSFER, 20261216)), "khong-co")
+
+    @Test fun missingSourceWalletIsRejected() =
+        rejects(withTxn(Txn(200, "x", "food", "da-xoa", null, 1, TxType.EXPENSE, 20261216)), "da-xoa")
+
+    @Test fun invalidDayIsRejected() =
+        rejects(withTxn(Txn(200, "x", "food", "cash", null, 1, TxType.EXPENSE, 20260230)), "ngày không hợp lệ")
+
+    @Test fun duplicateIdsAreRejected() {
+        rejects(withTxn(sample.txns.first()), "giao dịch bị trùng")
+        rejects(sample.copy(wallets = sample.wallets + sample.wallets.first()), "ví bị trùng")
+    }
+}
+
 class BackupValidationTest {
     private val base = BackupCodec.encode(sample)
 
@@ -184,6 +224,16 @@ class BackupValidationTest {
 
     @Test fun transferToMissingWalletIsRejected() {
         rejects(base.withTxns { l -> l.map { if (it.fields["id"] == 103L) it.with("toWalletId" to "khong-co") else it } }, "khong-co")
+    }
+
+    @Test fun transferWithoutDestinationWalletIsRejected() {
+        val bad = base.withTxns { l -> l.map { if (it.fields["id"] == 103L) BackupItem(it.fields - "toWalletId") else it } }
+        rejects(bad, "thiếu ví đích")
+    }
+
+    @Test fun transferToTheSameWalletIsRejected() {
+        // 103 chuyển từ w101: đặt ví đích trùng ví nguồn.
+        rejects(base.withTxns { l -> l.map { if (it.fields["id"] == 103L) it.with("toWalletId" to "w101") else it } }, "trùng nhau")
     }
 
     @Test fun invalidCalendarDaysAreRejected() {
@@ -286,6 +336,35 @@ class BackupViewModelTest {
         assertEquals("b0", vm.info?.id)
         assertTrue(vm.checked)
         assertNull(vm.task)
+    }
+
+    @Test fun corruptLocalDataIsNeverBackedUp() {
+        val corrupt = sample.copy(
+            txns = sample.txns + Txn(200, "x", "transfer", "cash", "cash", 1, TxType.TRANSFER, 20261216),
+        )
+        val backup = BackupFakeRepo() // chưa có bản sao lưu nào
+        val vm = BackupViewModel(BackupFakeFinance(corrupt), backup)
+
+        vm.askBackup()
+
+        assertTrue(vm.error!!.contains("không hợp lệ"))
+        assertTrue(vm.error!!.contains("trùng nhau"))
+        assertEquals(0, backup.backups) // chưa gửi gì lên cloud
+        assertFalse(vm.confirmingOverwrite)
+        assertNull(vm.task)
+    }
+
+    @Test fun corruptLocalDataNeverReplacesAnExistingBackup() {
+        val corrupt = sample.copy(
+            txns = sample.txns + Txn(200, "x", "transfer", "cash", null, 1, TxType.TRANSFER, 20261216),
+        )
+        val backup = BackupFakeRepo().apply { info = BackupInfo("tot", 5, sample.backupCounts()) }
+        val vm = BackupViewModel(BackupFakeFinance(corrupt), backup)
+        vm.askBackup()
+        assertTrue(vm.error!!.contains("thiếu ví đích"))
+        assertFalse(vm.confirmingOverwrite) // không đến cả bước hỏi ghi đè
+        assertEquals(0, backup.backups)
+        assertEquals("tot", backup.info?.id)
     }
 
     @Test fun noBackupYetIsNotAnError() {
