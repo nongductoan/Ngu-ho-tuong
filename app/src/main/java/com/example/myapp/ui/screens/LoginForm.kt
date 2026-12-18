@@ -8,6 +8,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -153,5 +157,30 @@ fun LoginField(
             }
         }
         if (error != null) Text(error, style = AppType.caption, color = c.expense, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
+    }
+}
+
+/**
+ * Nút "Đăng nhập" dạng viên thuốc cao 54dp, nền gradient xanh 134° có bóng xanh, chữ trắng đậm 16sp
+ * và một ô tròn mờ chứa mũi tên → sát mép phải.
+ */
+@Composable
+fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val shape = CircleShape
+    Box(
+        modifier.fillMaxWidth().height(54.dp).alpha(if (enabled) 1f else 0.38f)
+            .shadow(10.dp, shape, ambientColor = Color.Transparent, spotColor = Color(0xFF2563EB).copy(alpha = 0.38f))
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF3B7BFF), Color(0xFF1D4ED8)), Offset.Zero, Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = AppType.button.copy(fontWeight = FontWeight.Bold), color = Color.White)
+        Box(
+            Modifier.align(Alignment.CenterEnd).padding(end = 7.dp).size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("→", style = AppType.button.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = Color.White)
+        }
     }
 }
