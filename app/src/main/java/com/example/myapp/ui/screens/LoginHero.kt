@@ -32,6 +32,7 @@ fun LoginHero(modifier: Modifier = Modifier) {
         Canvas(Modifier.fillMaxWidth().height(u * 238.5f).clipToBounds()) {
             drawHeroBackground(c.hero, c.heroEnd)
             drawRings()
+            drawGlowDisc()
             drawWave(c.bg)
         }
     }
@@ -88,4 +89,17 @@ private fun DrawScope.drawRings() {
         style = Stroke(width = 0.6f * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.4f * s, 2.4f * s))),
     )
     drawCircle(Color.White.copy(alpha = 0.22f), radius = 72.375f * s, center = center, style = Stroke(width = 0.6f * s))
+}
+
+/** Đĩa sáng mờ (đường kính 120) nằm sau nhóm nhân vật, đậm ở tâm và nhạt dần ra mép. */
+private fun DrawScope.drawGlowDisc() {
+    val s = size.width / 270f
+    val center = Offset(135f * s, 112.5f * s)
+    drawCircle(
+        Brush.radialGradient(
+            listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f)),
+            center = center, radius = 60f * s,
+        ),
+        radius = 60f * s, center = center,
+    )
 }
