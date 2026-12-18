@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.myapp.R
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.Route
 import com.example.myapp.ui.viewmodel.appViewModel
@@ -110,7 +111,7 @@ fun LoginScreen() {
         LoginTitle()
         LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppField("Email", vm.email, { vm.email = it }, placeholder = "ten@email.com", error = vm.emailError, keyboardType = KeyboardType.Email, leading = Icons.Rounded.Mail)
+                LoginField("Email", vm.email, { vm.email = it }, "ten@email.com", R.drawable.login_ic_mail, error = vm.emailError, keyboardType = KeyboardType.Email)
                 AppField("Mật khẩu", vm.password, vm::onPassword, placeholder = "Nhập mật khẩu", error = vm.passwordError, password = true, leading = Icons.Rounded.Lock)
                 Text(
                     "Quên mật khẩu?", style = AppType.labelLarge, color = c.primary,

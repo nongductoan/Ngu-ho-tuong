@@ -1,5 +1,34 @@
 package com.example.myapp.ui.screens
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,4 +80,60 @@ fun LoginCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
             .background(c.card, shape)
             .padding(16.dp),
     ) { content() }
+}
+
+/**
+ * Ô nhập kiểu Figma: nền xám xanh nhạt, bo 20dp, cao 62dp; bên trái là ô tròn trắng chứa icon xanh,
+ * giữa là nhãn nhỏ đậm phía trên giá trị. Viền xanh khi đang nhập, đỏ khi có lỗi.
+ */
+@Composable
+fun LoginField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    @DrawableRes icon: Int,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    val c = AppTheme.colors
+    var focused by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val shape = RoundedCornerShape(20.dp)
+    val borderColor = when {
+        error != null -> c.expense
+        focused -> c.primary
+        else -> Color.Transparent
+    }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().height(62.dp)
+                .clip(shape).background(c.container)
+                .border(BorderStroke(1.dp, borderColor), shape)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focus.requestFocus() }
+                .padding(start = 10.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.card), contentAlignment = Alignment.Center) {
+                Image(painterResource(icon), null, Modifier.size(19.dp), colorFilter = ColorFilter.tint(c.primary))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(label, style = AppType.caption.copy(fontSize = 11.sp, lineHeight = 15.sp), color = if (error != null) c.expense else c.text)
+                Box {
+                    if (value.isEmpty()) Text(placeholder, style = AppType.body.copy(fontSize = 15.sp, lineHeight = 20.sp), color = c.textMuted)
+                    BasicTextField(
+                        value = value, onValueChange = onChange, singleLine = true,
+                        textStyle = AppType.body.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text),
+                        cursorBrush = SolidColor(c.primary),
+                        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
+                            .semantics { contentDescription = label },
+                    )
+                }
+            }
+        }
+        if (error != null) Text(error, style = AppType.caption, color = c.expense, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
+    }
 }
