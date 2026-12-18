@@ -30,7 +30,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -251,7 +250,9 @@ fun AppIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Co
         onClick = onClick,
         modifier = Modifier.size(48.dp).then(if (filled) Modifier.clip(CircleShape).background(AppTheme.colors.card) else Modifier),
     ) {
-        Icon(icon, contentDescription = desc, tint = tint ?: AppTheme.colors.textMuted)
+        val key = brandKeyOf(icon)
+        if (key != null) BrandIcon(key, 26.dp, modifier = Modifier.semantics { contentDescription = desc })
+        else Icon(icon, contentDescription = desc, tint = tint ?: AppTheme.colors.textMuted)
     }
 }
 
@@ -287,7 +288,8 @@ fun HeroStat(icon: ImageVector, label: String, value: String, modifier: Modifier
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
+            val key = brandKeyOf(icon)
+            if (key != null) BrandIcon(key, 20.dp) else Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
             Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
         }
         Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -301,9 +303,10 @@ fun pastelFor(key: String): Pair<Color, Color> {
     return p[Math.floorMod(key.hashCode(), p.size)]
 }
 
-/** Biểu tượng tròn màu nhạt (danh mục, tiện ích). */
+/** Biểu tượng tròn (danh mục, tiện ích): dùng bộ icon bản C nếu có, nếu không thì icon Material trên nền pastel. */
 @Composable
 fun PastelBadge(icon: ImageVector, key: String, size: Dp = 40.dp) {
+    brandKeyOf(icon)?.let { IconTile(it, size); return }
     val (bg, fg) = pastelFor(key)
     Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(if (size >= 48.dp) 24.dp else 20.dp))
@@ -370,6 +373,7 @@ fun toneColors(tone: Tone): Pair<Color, Color> {
 /** Vùng chứa icon tròn 40dp (leading của list item M3). */
 @Composable
 fun IconBadge(icon: ImageVector, tone: Tone = Tone.Primary, size: Dp = 40.dp) {
+    if (tone == Tone.Plain) brandKeyOf(icon)?.let { BrandIcon(it, 28.dp); return }
     val (bg, fg) = toneColors(tone)
     Box(Modifier.size(if (tone == Tone.Plain) 24.dp else size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(if (tone == Tone.Plain || size >= 48.dp) 24.dp else 22.dp))
@@ -625,6 +629,7 @@ fun CategoryGrid(categories: List<Category>, selectedId: String, onSelect: (Stri
                 row.forEach { cat ->
                     val on = cat.id == selectedId
                     val (bg, fg) = pastelFor(cat.id)
+                    val brandKey = brandKeyOf(cat.icon)
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                             .selectable(on, role = Role.RadioButton) { onSelect(cat.id) }
@@ -634,9 +639,11 @@ fun CategoryGrid(categories: List<Category>, selectedId: String, onSelect: (Stri
                     ) {
                         Box(
                             Modifier.size(60.dp).then(if (on) Modifier.border(2.5.dp, c.primary, CircleShape) else Modifier)
-                                .padding(5.dp).clip(CircleShape).background(bg),
+                                .padding(5.dp).clip(CircleShape).background(if (brandKey != null) c.primaryDeep else bg),
                             contentAlignment = Alignment.Center,
-                        ) { Icon(cat.icon, null, tint = fg, modifier = Modifier.size(24.dp)) }
+                        ) {
+                            if (brandKey != null) BrandIcon(brandKey, 28.dp) else Icon(cat.icon, null, tint = fg, modifier = Modifier.size(24.dp))
+                        }
                         Text(
                             cat.name, style = if (on) AppType.labelLarge else AppType.labelMedium, color = if (on) c.primary else c.text,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
