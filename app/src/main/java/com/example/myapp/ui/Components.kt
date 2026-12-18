@@ -289,7 +289,8 @@ fun HeroStat(icon: ImageVector, label: String, value: String, modifier: Modifier
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
+            val key = brandKeyOf(icon)
+            if (key != null) BrandIcon(key, 20.dp) else Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
             Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
         }
         Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

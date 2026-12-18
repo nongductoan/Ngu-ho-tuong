@@ -137,6 +137,7 @@ import com.example.myapp.domain.ReportPeriod
 import kotlin.math.abs
 import com.example.myapp.domain.BudgetLevel
 import com.example.myapp.ui.BrandIcon
+import com.example.myapp.ui.brandKeyOf
 import com.example.myapp.ui.IconTone
 
 private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val brandKey: String)
@@ -303,7 +304,8 @@ private fun HeroAction(icon: ImageVector, label: String, modifier: Modifier, onC
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c.primary)
+            val key = brandKeyOf(icon)
+            if (key != null) BrandIcon(key, 28.dp) else Icon(icon, null, tint = c.primary)
         }
         Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
     }
