@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.example.myapp.R
 import com.example.myapp.ui.navigation.LocalNav
@@ -66,26 +69,34 @@ import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IntroScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    // Cuộn được để chữ to hoặc xoay ngang không ép hero; hero cao theo tỉ lệ màn hình, tối thiểu 220dp.
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg)) {
+    val heroHeight = (maxHeight * 0.55f).coerceAtLeast(220.dp)
+    Column(Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
         Box(
-            Modifier.padding(16.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(32.dp))
+            Modifier.padding(16.dp).fillMaxWidth().heightIn(min = heroHeight).clip(RoundedCornerShape(32.dp))
                 .background(Brush.linearGradient(listOf(c.hero, c.heroEnd))),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.align(Alignment.TopEnd).offset(80.dp, (-80).dp).size(300.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
             Box(Modifier.align(Alignment.BottomStart).offset((-70).dp, 60.dp).size(220.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Box(Modifier.size(112.dp).clip(RoundedCornerShape(36.dp)).background(c.card), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.AccountBalanceWallet, null, tint = c.primary, modifier = Modifier.size(56.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    Modifier.padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     for ((ic, s) in listOf(Icons.Rounded.Savings to "Ngân sách", Icons.Rounded.Groups to "Chia tiền nhóm", Icons.Rounded.CloudDone to "Offline")) {
                         Row(
-                            Modifier.height(32.dp).clip(CircleShape).background(c.card).padding(horizontal = 10.dp),
+                            Modifier.heightIn(min = 32.dp).clip(CircleShape).background(c.card).padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(ic, null, tint = c.primary, modifier = Modifier.size(16.dp))
@@ -104,6 +115,7 @@ fun IntroScreen() {
             AppButton("Tôi đã có tài khoản", { nav.push(Route.Login) }, style = BtnStyle.Secondary)
         }
     }
+    }
 }
 
 @Composable
@@ -112,8 +124,8 @@ fun LoginScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
     BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).imePadding()) {
-        // Rộng tối đa 420dp để xoay ngang không kéo giãn hero; cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn hơn màn hình.
-        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+        // Rộng tối đa 420dp (340dp khi xoay ngang) để hero không giãn không kéo giãn hero; cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn hơn màn hình.
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = if (maxWidth > maxHeight) 340.dp else 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
             LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
             LoginTitle()
             LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
