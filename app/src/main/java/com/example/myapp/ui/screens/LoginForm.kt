@@ -27,6 +27,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.semantics.Role
+import com.example.myapp.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
@@ -96,8 +100,10 @@ fun LoginField(
     modifier: Modifier = Modifier,
     error: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
+    password: Boolean = false,
 ) {
     val c = AppTheme.colors
+    var show by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val shape = RoundedCornerShape(20.dp)
@@ -127,9 +133,21 @@ fun LoginField(
                         value = value, onValueChange = onChange, singleLine = true,
                         textStyle = AppType.body.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text),
                         cursorBrush = SolidColor(c.primary),
-                        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
+                        visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
                             .semantics { contentDescription = label },
+                    )
+                }
+            }
+            if (password) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (show) "Ẩn mật khẩu" else "Hiện mật khẩu") { show = !show },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painterResource(if (show) R.drawable.login_ic_eye_off else R.drawable.login_ic_eye), null,
+                        Modifier.size(20.dp), colorFilter = ColorFilter.tint(c.textMuted),
                     )
                 }
             }

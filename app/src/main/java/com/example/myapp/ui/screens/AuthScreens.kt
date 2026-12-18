@@ -112,7 +112,7 @@ fun LoginScreen() {
         LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LoginField("Email", vm.email, { vm.email = it }, "ten@email.com", R.drawable.login_ic_mail, error = vm.emailError, keyboardType = KeyboardType.Email)
-                AppField("Mật khẩu", vm.password, vm::onPassword, placeholder = "Nhập mật khẩu", error = vm.passwordError, password = true, leading = Icons.Rounded.Lock)
+                LoginField("Mật khẩu", vm.password, vm::onPassword, "Nhập mật khẩu", R.drawable.login_ic_lock, error = vm.passwordError, password = true)
                 Text(
                     "Quên mật khẩu?", style = AppType.labelLarge, color = c.primary,
                     modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable { nav.push(Route.Forgot) }.padding(horizontal = 12.dp, vertical = 12.dp),
