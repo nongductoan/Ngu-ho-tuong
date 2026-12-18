@@ -251,7 +251,9 @@ fun AppIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Co
         onClick = onClick,
         modifier = Modifier.size(48.dp).then(if (filled) Modifier.clip(CircleShape).background(AppTheme.colors.card) else Modifier),
     ) {
-        Icon(icon, contentDescription = desc, tint = tint ?: AppTheme.colors.textMuted)
+        val key = brandKeyOf(icon)
+        if (key != null) BrandIcon(key, 26.dp, modifier = Modifier.semantics { contentDescription = desc })
+        else Icon(icon, contentDescription = desc, tint = tint ?: AppTheme.colors.textMuted)
     }
 }
 
