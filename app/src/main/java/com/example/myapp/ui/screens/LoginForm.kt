@@ -184,3 +184,26 @@ fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         }
     }
 }
+
+/** Chân trang: dòng mời đăng ký (14sp, "Đăng ký" xanh đậm) và dòng ghi chú nhỏ mờ 85% phía dưới. */
+@Composable
+fun LoginFooter(onRegister: () -> Unit, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 24.dp, bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted)
+            Text(
+                "Đăng ký", style = AppType.labelLarge.copy(fontWeight = FontWeight.Bold), color = c.primary,
+                modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onRegister).padding(horizontal = 6.dp, vertical = 8.dp),
+            )
+        }
+        Text(
+            "Dữ liệu chi tiêu được đồng bộ theo tài khoản của bạn",
+            style = AppType.label, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.alpha(0.85f),
+        )
+    }
+}

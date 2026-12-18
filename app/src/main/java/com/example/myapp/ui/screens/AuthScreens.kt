@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -107,23 +109,24 @@ fun LoginScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
-    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
-        LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
-        LoginTitle()
-        LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LoginField("Email", vm.email, { vm.email = it }, "ten@email.com", R.drawable.login_ic_mail, error = vm.emailError, keyboardType = KeyboardType.Email)
-                LoginField("Mật khẩu", vm.password, vm::onPassword, "Nhập mật khẩu", R.drawable.login_ic_lock, error = vm.passwordError, password = true)
-                Text(
-                    "Quên mật khẩu?", style = AppType.labelLarge.copy(fontSize = 13.sp), color = c.primary,
-                    modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable(role = Role.Button) { nav.push(Route.Forgot) }.padding(horizontal = 6.dp, vertical = 8.dp),
-                )
-                LoginButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg)) {
+        // Cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn hơn màn hình.
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+            LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
+            LoginTitle()
+            LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LoginField("Email", vm.email, { vm.email = it }, "ten@email.com", R.drawable.login_ic_mail, error = vm.emailError, keyboardType = KeyboardType.Email)
+                    LoginField("Mật khẩu", vm.password, vm::onPassword, "Nhập mật khẩu", R.drawable.login_ic_lock, error = vm.passwordError, password = true)
+                    Text(
+                        "Quên mật khẩu?", style = AppType.labelLarge.copy(fontSize = 13.sp), color = c.primary,
+                        modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable(role = Role.Button) { nav.push(Route.Forgot) }.padding(horizontal = 6.dp, vertical = 8.dp),
+                    )
+                    LoginButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
+                }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp), horizontalArrangement = Arrangement.Center) {
-            Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted)
-            Text("Đăng ký", style = AppType.labelLarge, color = c.primary, modifier = Modifier.clickable { nav.push(Route.Register) })
+            Spacer(Modifier.weight(1f))
+            LoginFooter(onRegister = { nav.push(Route.Register) })
         }
     }
 }
