@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -118,7 +119,7 @@ fun LoginField(
     }
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().height(62.dp)
+            Modifier.fillMaxWidth().heightIn(min = 62.dp)
                 .clip(shape).background(c.container)
                 .border(BorderStroke(1.dp, borderColor), shape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focus.requestFocus() }
@@ -168,7 +169,7 @@ fun LoginField(
 fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val shape = CircleShape
     Box(
-        modifier.fillMaxWidth().height(54.dp).alpha(if (enabled) 1f else 0.38f)
+        modifier.fillMaxWidth().heightIn(min = 54.dp).alpha(if (enabled) 1f else 0.38f)
             .shadow(10.dp, shape, ambientColor = Color.Transparent, spotColor = Color(0xFF2563EB).copy(alpha = 0.38f))
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF3B7BFF), Color(0xFF1D4ED8)), Offset.Zero, Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
@@ -195,9 +196,9 @@ fun LoginFooter(onRegister: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted)
+            Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted, modifier = Modifier.weight(1f, fill = false))
             Text(
-                "Đăng ký", style = AppType.labelLarge.copy(fontWeight = FontWeight.Bold), color = c.primary,
+                "Đăng ký", style = AppType.labelLarge.copy(fontWeight = FontWeight.Bold), color = c.primary, softWrap = false,
                 modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onRegister).padding(horizontal = 6.dp, vertical = 8.dp),
             )
         }
