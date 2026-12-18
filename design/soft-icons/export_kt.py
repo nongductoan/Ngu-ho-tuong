@@ -1,9 +1,10 @@
-# Xuất 29 icon (bản C) từ gen.py sang app/src/main/java/com/example/myapp/ui/BrandIcons.kt
+# Xuất icon bản C (29 icon gốc + extra_icons.py) từ gen.py sang app/src/main/java/com/example/myapp/ui/BrandIcons.kt
 import pathlib, runpy
 
 HERE = pathlib.Path(__file__).parent
 ns = runpy.run_path(str(HERE / "gen.py"))  # gen.py cũng sinh lại 3 trang HTML, không sao
-ICONS = ns["ICONS"]
+extra = runpy.run_path(str(HERE / "extra_icons.py"), init_globals={"rr": ns["rr"], "circ": ns["circ"]})
+ICONS = ns["ICONS"] + extra["EXTRA"]
 OUT = HERE.parents[1] / "app/src/main/java/com/example/myapp/ui/BrandIcons.kt"
 KIND = {"s": "Line", "S4": "Thick", "g": "AccentLine", "G": "Accent", "K": "Shift", "I": "Dot"}
 
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+__EXTRA_IMPORTS__
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BarChart
@@ -114,6 +116,7 @@ fun brandKeyOf(icon: ImageVector): String? = when (icon) {
     Icons.AutoMirrored.Rounded.ShowChart -> "report"
     Icons.AutoMirrored.Rounded.ReceiptLong, Icons.Rounded.Receipt -> "receipt_long"
     Icons.Rounded.Person -> "person"
+__EXTRA_MAP__
     else -> null
 }
 
@@ -164,5 +167,15 @@ fun IconTile(key: String, size: Dp = 40.dp, modifier: Modifier = Modifier) {
     }
 }
 ''' % "\n".join(entries)
+def _imp(ref):
+    parts = ref.split(".")[1:]  # bỏ "Icons"
+    pkg = "androidx.compose.material.icons." + ".".join(x.lower() if i < len(parts) - 1 else "" for i, x in enumerate(parts)).rstrip(".")
+    return "import androidx.compose.material.icons." + ".".join(x.lower() for x in parts[:-1]) + "." + parts[-1]
+
+
+refs = [r for v in extra["EXTRA_MAP"].values() for r in v]
+imports = "\n".join(sorted(set(_imp(r) for r in refs)))
+mapping = "\n".join(f'    {", ".join(v)} -> "{k}"' for k, v in extra["EXTRA_MAP"].items())
+kt = kt.replace("__EXTRA_IMPORTS__", imports).replace("__EXTRA_MAP__", mapping)
 OUT.write_text(kt, encoding="utf-8")
 print("wrote", OUT, len(ICONS))
