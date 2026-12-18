@@ -199,7 +199,26 @@ class BackupValidationTest {
 
 private class BackupFakeFinance(initial: FinanceData = sample) : FinanceRepository {
     override val data = MutableStateFlow(initial)
-    override fun update(change: (FinanceData) -> FinanceData) = data.update(change)
+    var saveGate: CompletableDeferred<Unit>? = null
+    var saveFails = false
+    var updates = 0
+    var awaitedUpdates = 0
+
+    override fun update(change: (FinanceData) -> FinanceData) {
+        updates++
+        data.update(change)
+    }
+
+    override suspend fun updateAndAwait(change: (FinanceData) -> FinanceData) {
+        awaitedUpdates++
+        val before = data.value
+        data.update(change)
+        saveGate?.await()
+        if (saveFails) {
+            data.value = before // như bản thật: hoàn lại dữ liệu cũ khi không lưu được
+            throw java.io.IOException("đầy bộ nhớ")
+        }
+    }
     override suspend fun openUser(session: Session) = Unit
     override suspend fun closeUser() = Unit
 }
@@ -347,6 +366,45 @@ class BackupViewModelTest {
         assertEquals("b1", backup.lastRestoreId)
         assertEquals(sample.txns, finance.data.value.txns)
         assertFalse(vm.confirmingRestore)
+    }
+
+    @Test fun successIsReportedOnlyAfterRoomHasSaved() {
+        val finance = BackupFakeFinance()
+        val backup = BackupFakeRepo()
+        val vm = BackupViewModel(finance, backup)
+        vm.backupNow()
+        finance.update { it.copy(txns = emptyList()) }
+
+        finance.saveGate = CompletableDeferred() // Room chưa lưu xong
+        vm.askRestore()
+        vm.confirmRestore()
+
+        assertEquals(BackupTask.Restore, vm.task)
+        assertNull(vm.message) // chưa được báo thành công
+        assertEquals(1, finance.awaitedUpdates)
+
+        finance.saveGate!!.complete(Unit)
+        assertNull(vm.task)
+        assertNotNull(vm.message)
+        assertNull(vm.error)
+        assertEquals(sample.txns, finance.data.value.txns)
+    }
+
+    @Test fun roomSaveFailureIsNotReportedAsSuccess() {
+        val finance = BackupFakeFinance()
+        val backup = BackupFakeRepo()
+        val vm = BackupViewModel(finance, backup)
+        vm.backupNow()
+        finance.update { it.copy(txns = emptyList()) }
+        finance.saveFails = true
+
+        vm.askRestore()
+        vm.confirmRestore()
+
+        assertNull(vm.message)
+        assertTrue(vm.error!!.contains("Không lưu được"))
+        assertTrue(finance.data.value.txns.isEmpty()) // dữ liệu cũ được giữ nguyên
+        assertNull(vm.task)
     }
 
     @Test fun confirmWithoutAskingDoesNothing() {

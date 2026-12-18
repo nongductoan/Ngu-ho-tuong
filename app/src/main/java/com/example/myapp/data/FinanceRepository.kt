@@ -22,6 +22,14 @@ interface FinanceRepository {
     val data: StateFlow<FinanceData>
     fun update(change: (FinanceData) -> FinanceData)
 
+    /**
+     * Như [update] nhưng chỉ trả về khi dữ liệu đã được lưu xuống Room.
+     * Nếu không lưu được thì hoàn lại dữ liệu cũ rồi ném lỗi, để nơi gọi không báo thành công sai.
+     */
+    suspend fun updateAndAwait(change: (FinanceData) -> FinanceData) {
+        update(change)
+    }
+
     /** Nạp dữ liệu tài chính theo Firebase UID. */
     suspend fun openUser(session: Session)
 
@@ -70,6 +78,33 @@ class RoomFinanceRepository(private val context: Context) : FinanceRepository {
                     "Không thể lưu dữ liệu",
                     e
                 )
+            }
+        }
+    }
+
+    override suspend fun updateAndAwait(change: (FinanceData) -> FinanceData) {
+        withContext(Dispatchers.IO) {
+            val (dao, before, after) = synchronized(stateLock) {
+                val active = currentDao ?: throw IllegalStateException("Chưa đăng nhập")
+                val old = state.value
+                val new = change(old)
+                state.value = new
+                Triple(active, old, new)
+            }
+            try {
+                dbMutex.withLock {
+                    check(currentDao === dao) { "Phiên đăng nhập đã thay đổi" }
+                    saveIfChanged(dao, state.value)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("FinanceRepository", "Không thể lưu dữ liệu", e)
+                synchronized(stateLock) {
+                    // Chỉ hoàn lại nếu chưa có thay đổi nào khác chen vào.
+                    if (currentDao === dao && state.value === after) state.value = before
+                }
+                throw e
             }
         }
     }

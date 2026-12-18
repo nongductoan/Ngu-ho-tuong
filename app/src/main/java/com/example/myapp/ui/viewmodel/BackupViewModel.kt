@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.myapp.data.BackupInfo
 import com.example.myapp.data.BackupRepository
 import com.example.myapp.data.FinanceRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 enum class BackupTask { Checking, Backup, Restore }
@@ -80,9 +81,16 @@ class BackupViewModel(
         launchTask(BackupTask.Restore) {
             backup.restore(target.id)
                 .onSuccess { restored ->
-                    // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
-                    finance.update { restored.copy(groups = it.groups) }
-                    message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví."
+                    try {
+                        // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
+                        // Chỉ báo thành công sau khi Room đã lưu xong.
+                        finance.updateAndAwait { restored.copy(groups = it.groups) }
+                        message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy."
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = "Không lưu được dữ liệu khôi phục vào máy, dữ liệu cũ được giữ nguyên."
+                    }
                 }
                 .onFailure {
                     error = it.message
