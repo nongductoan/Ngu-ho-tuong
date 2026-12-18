@@ -136,6 +136,66 @@ class BackupCodecTest {
     }
 }
 
+class BackupValidationTest {
+    private val base = BackupCodec.encode(sample)
+
+    private fun rejects(payload: BackupPayload, mention: String) {
+        try {
+            BackupCodec.decode(payload)
+            fail("phải từ chối bản sao lưu ($mention)")
+        } catch (e: IllegalArgumentException) {
+            assertTrue("thông báo '${e.message}' phải nhắc tới '$mention'", e.message!!.contains(mention))
+        }
+    }
+
+    private fun BackupPayload.withTxns(f: (List<BackupItem>) -> List<BackupItem>) =
+        BackupPayload(wallets, f(txns), budgets, goals, categories)
+
+    private fun BackupItem.with(vararg changes: Pair<String, Any?>) = BackupItem(fields + changes)
+
+    @Test fun validBackupStillPasses() {
+        assertEquals(sample, BackupCodec.decode(base))
+    }
+
+    @Test fun duplicateWalletIdIsRejected() {
+        val p = BackupPayload(base.wallets + base.wallets.first().with("pos" to 9), base.txns, base.budgets, base.goals, base.categories)
+        rejects(p, "ví bị trùng")
+    }
+
+    @Test fun duplicateTransactionIdIsRejected() {
+        rejects(base.withTxns { it + it.first().with("pos" to 9) }, "giao dịch bị trùng")
+    }
+
+    @Test fun duplicateBudgetCategoryIsRejected() {
+        val p = BackupPayload(base.wallets, base.txns, base.budgets + base.budgets.first().with("pos" to 9), base.goals, base.categories)
+        rejects(p, "ngân sách bị trùng")
+    }
+
+    @Test fun duplicateCategoryIdIsRejected() {
+        val p = BackupPayload(base.wallets, base.txns, base.budgets, base.goals, base.categories + base.categories.first().with("pos" to 9))
+        rejects(p, "danh mục bị trùng")
+    }
+
+    @Test fun transactionOnMissingWalletIsRejected() {
+        rejects(base.withTxns { l -> l.map { if (it.fields["id"] == 101L) it.with("walletId" to "da-xoa") else it } }, "da-xoa")
+    }
+
+    @Test fun transferToMissingWalletIsRejected() {
+        rejects(base.withTxns { l -> l.map { if (it.fields["id"] == 103L) it.with("toWalletId" to "khong-co") else it } }, "khong-co")
+    }
+
+    @Test fun invalidCalendarDaysAreRejected() {
+        for (day in listOf(0, 31, 20261300, 20261232, 20260230, 20260431, 123)) {
+            rejects(base.withTxns { l -> l.map { if (it.fields["id"] == 101L) it.with("day" to day) else it } }, "ngày không hợp lệ")
+        }
+    }
+
+    @Test fun leapDayIsAccepted() {
+        val p = base.withTxns { l -> l.map { if (it.fields["id"] == 101L) it.with("day" to 20240229) else it } }
+        assertEquals(20240229, BackupCodec.decode(p).txns.first { it.id == 101L }.day)
+    }
+}
+
 private class BackupFakeFinance(initial: FinanceData = sample) : FinanceRepository {
     override val data = MutableStateFlow(initial)
     override fun update(change: (FinanceData) -> FinanceData) = data.update(change)

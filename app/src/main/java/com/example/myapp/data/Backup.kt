@@ -1,6 +1,7 @@
 package com.example.myapp.data
 
 import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.FinanceDate
 
 /**
  * Sao lưu dữ liệu tài chính cá nhân (ví, giao dịch, ngân sách, mục tiêu, danh mục) lên cloud.
@@ -96,8 +97,13 @@ object BackupCodec {
         },
     )
 
-    /** @throws IllegalArgumentException nếu thiếu trường, sai kiểu hoặc giá trị không hợp lệ. */
-    fun decode(payload: BackupPayload): FinanceData = FinanceData(
+    /**
+     * Đọc và kiểm tra toàn bộ bản sao lưu: trường, kiểu, id trùng, tham chiếu ví và ngày giao dịch.
+     * @throws IllegalArgumentException nếu có gì không hợp lệ; khi đó không được ghi gì vào máy.
+     */
+    fun decode(payload: BackupPayload): FinanceData = build(payload).also(::validate)
+
+    private fun build(payload: BackupPayload): FinanceData = FinanceData(
         wallets = payload.wallets.ordered().map {
             Wallet(it.str("id"), it.str("name"), it.long("balance"), it.str("iconKey"))
         },
@@ -126,6 +132,27 @@ object BackupCodec {
             )
         },
     )
+
+    private fun validate(d: FinanceData) {
+        requireUnique("ví", d.wallets.map { it.id })
+        requireUnique("giao dịch", d.txns.map { it.id.toString() })
+        requireUnique("ngân sách", d.budgets.map { it.categoryId })
+        requireUnique("danh mục", d.categories.map { it.id })
+
+        val walletIds = d.wallets.map { it.id }.toSet()
+        for (t in d.txns) {
+            require(t.walletId in walletIds) { "giao dịch ${t.id} dùng ví '${t.walletId}' không tồn tại" }
+            t.toWalletId?.let {
+                require(it in walletIds) { "giao dịch ${t.id} chuyển tới ví '$it' không tồn tại" }
+            }
+            require(FinanceDate.isValid(t.day)) { "giao dịch ${t.id} có ngày không hợp lệ (${t.day})" }
+        }
+    }
+
+    private fun requireUnique(what: String, ids: List<String>) {
+        val dup = ids.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.key
+        require(dup == null) { "$what bị trùng id '$dup'" }
+    }
 
     private fun List<BackupItem>.ordered(): List<Map<String, Any?>> =
         map { it.fields }.sortedBy { it.int("pos") }
