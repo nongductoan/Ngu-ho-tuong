@@ -52,6 +52,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.myapp.R
 import com.example.myapp.ui.navigation.LocalNav
@@ -69,52 +76,68 @@ import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Màn chào: hero 5 bạn quanh đồng xu với ba nhãn nổi, tiêu đề hai dòng, nút "Tạo tài khoản" và nút nhạt "Tôi đã có tài khoản". */
 @Composable
 fun IntroScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    // Cuộn được để chữ to hoặc xoay ngang không ép hero; hero cao theo tỉ lệ màn hình, tối thiểu 220dp.
     BoxWithConstraints(Modifier.fillMaxSize().background(c.bg)) {
-    val heroHeight = (maxHeight * 0.55f).coerceAtLeast(220.dp)
-    Column(Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
-        Box(
-            Modifier.padding(16.dp).fillMaxWidth().heightIn(min = heroHeight).clip(RoundedCornerShape(32.dp))
-                .background(Brush.linearGradient(listOf(c.hero, c.heroEnd))),
-            contentAlignment = Alignment.Center,
+        Column(
+            Modifier.align(Alignment.TopCenter).widthIn(max = if (maxWidth > maxHeight) 340.dp else 420.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.align(Alignment.TopEnd).offset(80.dp, (-80).dp).size(300.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
-            Box(Modifier.align(Alignment.BottomStart).offset((-70).dp, 60.dp).size(220.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
-            Column(Modifier.padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                Box(Modifier.size(112.dp).clip(RoundedCornerShape(36.dp)).background(c.card), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.AccountBalanceWallet, null, tint = c.primary, modifier = Modifier.size(56.dp))
+            HeroScene(IntroHeroSpec) { u ->
+                // Giữ nhãn gọn khi chữ hệ thống quá lớn để không đè lên nhân vật.
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.15f))) {
+                    IntroChip(Icons.Rounded.Savings, "Ngân sách", u, Modifier.align(Alignment.TopStart).offset(u * 8f, u * 54f))
+                    IntroChip(Icons.Rounded.Groups, "Chia nhóm", u, Modifier.align(Alignment.TopEnd).offset(-u * 9f, u * 84f))
+                    IntroChip(Icons.Rounded.CloudDone, "Ngoại tuyến", u, Modifier.align(Alignment.TopStart).offset(u * 11f, u * 292f))
                 }
-                FlowRow(
-                    Modifier.padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            }
+            Column(
+                Modifier.padding(horizontal = 24.dp).padding(top = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val head = AppType.headline.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Tiền của mình,", style = head, color = c.text)
+                    Text("quỹ của cả nhóm", style = head, color = c.primary)
+                }
+                Text(
+                    "Ghi chép nhanh, đặt ngân sách,${if (LocalDensity.current.fontScale <= 1.15f) "\n" else " "}chia tiền với bạn bè thật dễ.",
+                    style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(horizontal = 16.dp).padding(top = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LoginButton("Tạo tài khoản", { nav.push(Route.Register) })
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(CircleShape).background(c.primaryDeep)
+                        .clickable(role = Role.Button) { nav.push(Route.Login) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    for ((ic, s) in listOf(Icons.Rounded.Savings to "Ngân sách", Icons.Rounded.Groups to "Chia tiền nhóm", Icons.Rounded.CloudDone to "Offline")) {
-                        Row(
-                            Modifier.heightIn(min = 32.dp).clip(CircleShape).background(c.card).padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(ic, null, tint = c.primary, modifier = Modifier.size(16.dp))
-                            Text(s, style = AppType.labelMedium, color = c.text)
-                        }
-                    }
+                    Text("Tôi đã có tài khoản", style = AppType.button.copy(fontWeight = FontWeight.Bold), color = c.primary)
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Quản lý chi tiêu cá nhân và chi tiêu nhóm", style = AppType.headline, color = c.text)
-            Text("Ghi chép nhanh, đặt ngân sách, chia tiền với bạn bè. Vẫn dùng được khi mất mạng.", style = AppType.bodyStrong, color = c.textMuted)
-        }
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppButton("Tạo tài khoản", { nav.push(Route.Register) })
-            AppButton("Tôi đã có tài khoản", { nav.push(Route.Login) }, style = BtnStyle.Secondary)
-        }
     }
+}
+
+/** Nhãn nổi trắng bo tròn trên hero: ô icon bản C bên trái và tên tính năng đậm. */
+@Composable
+private fun IntroChip(icon: ImageVector, label: String, u: Dp, modifier: Modifier) {
+    val c = AppTheme.colors
+    Row(
+        modifier.shadow(u * 6f, CircleShape, ambientColor = Color.Transparent, spotColor = Color(0xFF0A1E64).copy(alpha = 0.28f))
+            .clip(CircleShape).background(c.card).padding(start = u * 4f, end = u * 10f, top = u * 4f, bottom = u * 4f),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 6f),
+    ) {
+        Box(Modifier.size(u * 24f).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.primary, modifier = Modifier.size(u * 15f))
+        }
+        Text(label, style = AppType.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), color = c.text, maxLines = 1)
     }
 }
 
