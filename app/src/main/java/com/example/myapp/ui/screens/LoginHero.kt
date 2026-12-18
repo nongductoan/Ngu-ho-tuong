@@ -47,6 +47,7 @@ fun LoginHero(modifier: Modifier = Modifier) {
                 drawWave(c.bg)
             }
             HeroIllustration(u)
+            HeroSparkles(u)
         }
     }
 }
@@ -129,4 +130,11 @@ private fun HeroIllustration(u: Dp) {
         painterResource(R.drawable.login_crew), contentDescription = null,
         modifier = Modifier.offset(u * 76.02f, u * 62.92f).size(u * 117.964f, u * 102.557f),
     )
+}
+
+/** Hai ngôi sao lấp lánh trắng (9 và 7,5) hai bên nhóm nhân vật. */
+@Composable
+private fun HeroSparkles(u: Dp) {
+    Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(u * 69f, u * 55.5f).size(u * 9f))
+    Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(u * 202.5f, u * 123f).size(u * 7.5f))
 }
