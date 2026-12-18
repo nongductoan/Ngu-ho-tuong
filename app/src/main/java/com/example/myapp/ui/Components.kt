@@ -301,9 +301,10 @@ fun pastelFor(key: String): Pair<Color, Color> {
     return p[Math.floorMod(key.hashCode(), p.size)]
 }
 
-/** Biểu tượng tròn màu nhạt (danh mục, tiện ích). */
+/** Biểu tượng tròn (danh mục, tiện ích): dùng bộ icon bản C nếu có, nếu không thì icon Material trên nền pastel. */
 @Composable
 fun PastelBadge(icon: ImageVector, key: String, size: Dp = 40.dp) {
+    brandKeyOf(icon)?.let { IconTile(it, size); return }
     val (bg, fg) = pastelFor(key)
     Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(if (size >= 48.dp) 24.dp else 20.dp))
