@@ -25,63 +25,8 @@ class FirestoreSharedGroupRepository(
         private const val COLLECTION_GROUPS =
             "sharedGroups"
 
-        private const val COLLECTION_EXPENSES =
-            "expenses"
-
         private const val FIELD_MEMBER_UIDS =
             "memberUids"
-    }
-
-    override fun observeExpenses(groupId: String): Flow<List<SharedExpense>> {
-        if (groupId.isBlank()) return flowOf(emptyList())
-        return firestore
-            .collection(COLLECTION_GROUPS)
-            .document(groupId)
-            .collection(COLLECTION_EXPENSES)
-            .snapshots(MetadataChanges.INCLUDE)
-            .map { snapshot ->
-                snapshot.documents.map { doc ->
-                    SharedExpense.fromDocument(doc.id, doc.data.orEmpty())
-                }.sortedByDescending { it.createdAt }
-            }
-    }
-
-    override suspend fun addExpense(
-        groupId: String,
-        title: String,
-        amount: Long,
-        paidByUid: String,
-        participantUids: List<String>,
-        categoryId: String,
-    ): String? {
-        val trimmed = title.trim()
-        if (groupId.isBlank()) return "Nhóm không hợp lệ"
-        if (trimmed.isEmpty()) return "Vui lòng nhập tên khoản chi"
-        if (amount <= 0) return "Số tiền phải lớn hơn 0"
-        if (paidByUid.isBlank() || participantUids.isEmpty()) return "Thiếu thông tin người tham gia"
-
-        return try {
-            val expense = SharedExpense(
-                id = "",
-                title = trimmed,
-                amount = amount,
-                paidByUid = paidByUid,
-                participantUids = participantUids,
-                categoryId = categoryId.ifBlank { "food" },
-                createdAt = System.currentTimeMillis(),
-            )
-            firestore
-                .collection(COLLECTION_GROUPS)
-                .document(groupId)
-                .collection(COLLECTION_EXPENSES)
-                .add(expense.toDocument())
-                .await()
-            null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.message ?: "Không thể thêm khoản chi"
-        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

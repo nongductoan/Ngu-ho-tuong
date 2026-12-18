@@ -69,18 +69,6 @@ private class DetailGroups : SharedGroupRepository {
     override suspend fun createGroup(
         name: String
     ): String? = null
-
-    override fun observeExpenses(groupId: String) =
-        flowOf(emptyList<com.example.myapp.data.SharedExpense>())
-
-    override suspend fun addExpense(
-        groupId: String,
-        title: String,
-        amount: Long,
-        paidByUid: String,
-        participantUids: List<String>,
-        categoryId: String,
-    ): String? = null
 }
 
 private class FakeInvites : GroupInviteRepository {
@@ -151,18 +139,6 @@ private class FakeSharedGroupRepository :
 
         return createError
     }
-
-    override fun observeExpenses(groupId: String) =
-        flowOf(emptyList<com.example.myapp.data.SharedExpense>())
-
-    override suspend fun addExpense(
-        groupId: String,
-        title: String,
-        amount: Long,
-        paidByUid: String,
-        participantUids: List<String>,
-        categoryId: String,
-    ): String? = null
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

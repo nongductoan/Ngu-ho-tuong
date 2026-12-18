@@ -623,30 +623,6 @@ class OnlineGroupDetailViewModel(
             }
         }
 
-    val expenses: Flow<List<com.example.myapp.data.SharedExpense>> =
-        groups.observeExpenses(id)
-
-    fun addExpense(
-        title: String,
-        amount: Long,
-        participantUids: List<String>,
-        categoryId: String,
-        onResult: (String?) -> Unit,
-    ) {
-        val uid = auth.session.value?.uid.orEmpty()
-        viewModelScope.launch {
-            val err = groups.addExpense(
-                groupId = id,
-                title = title,
-                amount = amount,
-                paidByUid = uid,
-                participantUids = participantUids,
-                categoryId = categoryId,
-            )
-            onResult(err)
-        }
-    }
-
     fun retry() {
         refresh.update {
             it + 1

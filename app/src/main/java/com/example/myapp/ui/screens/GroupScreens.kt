@@ -907,49 +907,6 @@ fun OnlineGroupDetailScreen(id: String) {
 
             is OnlineDetailState.Ready -> {
                 val group = state.group
-                val sharedExpenses by vm.expenses.collectAsStateWithLifecycle(initialValue = emptyList())
-                var showAddCategoryExpense by remember { mutableStateOf(false) }
-                var expTitle by remember { mutableStateOf("") }
-                var expAmount by remember { mutableStateOf("") }
-                var expCategoryId by remember { mutableStateOf("food") }
-                var expError by remember { mutableStateOf<String?>(null) }
-
-                if (showAddCategoryExpense) {
-                    AlertDialog(
-                        onDismissRequest = { showAddCategoryExpense = false },
-                        title = { Text("Thêm chi tiêu nhóm") },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                AppField("Nội dung", expTitle, { expTitle = it }, placeholder = "Ví dụ: Ăn tối")
-                                AppField(
-                                    "Số tiền (đ)",
-                                    expAmount,
-                                    { expAmount = it.filter(Char::isDigit) },
-                                    keyboardType = KeyboardType.Number,
-                                    placeholder = "0",
-                                )
-                                Text("Danh mục", style = AppType.labelLarge, color = c.text)
-                                CategoryGrid(
-                                    Catalog.categories.filter { it.type == TxType.EXPENSE },
-                                    expCategoryId,
-                                ) { expCategoryId = it }
-                                expError?.let { Text(it, style = AppType.caption, color = c.expense) }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                val amt = expAmount.toLongOrNull() ?: 0L
-                                vm.addExpense(expTitle, amt, group.memberUids, expCategoryId) { err ->
-                                    if (err == null) showAddCategoryExpense = false else expError = err
-                                }
-                            }) { Text("Lưu") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showAddCategoryExpense = false }) { Text("Hủy") }
-                        },
-                    )
-                }
-
                 val expenseVm = appViewModel {
                     OnlineExpenseViewModel(
                         id,
@@ -980,33 +937,6 @@ fun OnlineGroupDetailScreen(id: String) {
                             style = AppType.body,
                             color = c.textMuted
                         )
-                        Spacer(Modifier.height(8.dp))
-                        AppButton("Thêm chi tiêu theo danh mục", {
-                            expTitle = ""
-                            expAmount = ""
-                            expCategoryId = "food"
-                            expError = null
-                            showAddCategoryExpense = true
-                        }, style = BtnStyle.Tonal)
-                    }
-                    if (sharedExpenses.isNotEmpty()) {
-                        item {
-                            Text("Chi tiêu theo danh mục", style = AppType.titleCard, color = c.text)
-                        }
-                        items(sharedExpenses.size) { idx ->
-                            val exp = sharedExpenses[idx]
-                            val cat = Catalog.category(exp.categoryId)
-                            AppCard(radius = 16.dp, padding = 12.dp) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Icon(cat.icon, null, tint = c.primary)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(exp.title, style = AppType.bodyStrong, color = c.text)
-                                        Text(cat.name, style = AppType.caption, color = c.textMuted)
-                                    }
-                                    Text(exp.amount.vnd(), style = AppType.bodyBold, color = c.expense)
-                                }
-                            }
-                        }
                     }
 
                     if (group.isOwner(state.viewerUid)) {
@@ -1113,6 +1043,14 @@ fun OnlineGroupDetailScreen(id: String) {
                                 Text(
                                     row.amount.vnd(),
                                     color = c.primary
+                                )
+
+                                val catLabel = row.categoryId
+                                    ?.let { id -> Catalog.categories.firstOrNull { it.id == id }?.name }
+                                    ?: "Chưa phân loại"
+                                Text(
+                                    "Danh mục: $catLabel",
+                                    color = c.textMuted
                                 )
 
                                 Text(
@@ -1292,6 +1230,22 @@ private fun ExpenseForm(
                 },
                 keyboardType = KeyboardType.Number
             )
+
+            SectionHeader("Danh mục (tùy chọn)")
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppChip("Chưa phân loại", row.categoryId == null) {
+                    vm.edit(row.copy(categoryId = null))
+                }
+                Catalog.categories
+                    .filter { it.type == TxType.EXPENSE }
+                    .forEach { cat ->
+                        val selected = row.categoryId == cat.id
+                        AppChip(cat.name, selected, cat.icon) {
+                            vm.edit(row.copy(categoryId = if (selected) null else cat.id))
+                        }
+                    }
+            }
 
             SectionHeader("Người trả")
 
