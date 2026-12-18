@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import com.example.myapp.R
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,32 +35,56 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Bố cục phần đầu: chiều cao, tỉ lệ k của nhóm nhân vật quanh tâm (135; cy), sao và đồng xu (x, y, cỡ) đều theo đơn vị thiết kế. */
+class HeroSpec(
+    val height: Float = 238.5f,
+    val k: Float = 1f,
+    val cy: Float = 112.5f,
+    val sparkles: List<Triple<Float, Float, Float>> = listOf(Triple(69f, 55.5f, 9f), Triple(202.5f, 123f, 7.5f)),
+    val coins: List<Triple<Float, Float, Float>> = listOf(Triple(34.5f, 88.5f, 19.5f), Triple(222f, 69f, 13.5f), Triple(229.5f, 160.5f, 10.5f)),
+)
+
+/** Bố cục màn chào (ảnh thiết kế 338 px rộng): hero cao 360, nhóm nhân vật to gấp 1,45 và tâm hạ xuống y = 177. */
+val IntroHeroSpec = HeroSpec(
+    height = 360f, k = 1.45f, cy = 177f,
+    sparkles = listOf(Triple(55f, 110f, 9f), Triple(245f, 165f, 7.5f), Triple(177f, 311f, 7.5f)),
+    coins = listOf(Triple(217f, 57f, 11f), Triple(32f, 157f, 13f), Triple(241f, 263f, 24f)),
+)
+
 /**
  * Phần đầu màn đăng nhập theo thiết kế Figma (khung 270 × 238,5, tỉ lệ 360 × 318 dp).
  * Mọi kích thước đo theo "đơn vị thiết kế" u = chiều rộng / 270 để co giãn theo màn hình.
  */
 @Composable
-fun LoginHero(modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
+fun LoginHero(modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) = HeroScene(HeroSpec(), modifier, onBack)
+
+/** Phần đầu dùng chung cho đăng nhập và màn chào; `overlay` vẽ thêm phần tử nổi (nhận u) lên trên cùng. */
+@Composable
+fun HeroScene(
+    spec: HeroSpec, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null,
+    overlay: @Composable BoxScope.(u: Dp) -> Unit = {},
+) {
     val c = AppTheme.colors
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u = maxWidth / 270f
-        Box(Modifier.fillMaxWidth().height(u * 238.5f).clipToBounds()) {
+        Box(Modifier.fillMaxWidth().height(u * spec.height).clipToBounds()) {
             Canvas(Modifier.matchParentSize()) {
-                drawHeroBackground(c.hero, c.heroEnd)
-                drawRings()
-                drawGlowDisc()
-                drawWave(c.bg)
+                drawHeroBackground(c.hero, c.heroEnd, spec.height)
+                drawRings(spec)
+                drawGlowDisc(spec)
+                drawWave(c.bg, spec.height - 52.5f)
             }
-            HeroIllustration(u)
-            HeroSparkles(u)
-            HeroCoins(u)
+            HeroIllustration(u, spec)
+            HeroSparkles(u, spec)
+            HeroCoins(u, spec)
             if (onBack != null) HeroBackButton(u, onBack)
+            overlay(u)
         }
     }
 }
 
 /** Nền gradient xanh 162° kèm ba vệt sáng tròn như thiết kế. */
-private fun DrawScope.drawHeroBackground(start: Color, end: Color) {
+private fun DrawScope.drawHeroBackground(start: Color, end: Color, h: Float) {
     val s = size.width / 270f
     val angle = Math.toRadians(162.18)
     val dx = sin(angle).toFloat()
@@ -73,7 +98,7 @@ private fun DrawScope.drawHeroBackground(start: Color, end: Color) {
             end = Offset(mid.x + dx * half, mid.y + dy * half),
         ),
     )
-    glow(Color(0xFF14389F).copy(alpha = 0.65f), Offset(108f * s, 238.5f * s), 158.6f * s)
+    glow(Color(0xFF14389F).copy(alpha = 0.65f), Offset(108f * s, h * s), 158.6f * s)
     glow(Color(0xFF7896FF).copy(alpha = 0.55f), Offset(259.2f * s, 104.94f * s), 140f * s)
     glow(Color(0xFF60BEFF).copy(alpha = 0.55f), Offset(32.4f * s, 42.93f * s), 141.6f * s)
 }
@@ -89,10 +114,10 @@ private val WaveFront = PathParser()
     .parsePathString("M0 36C52.5 16.5 97.5 22.5 150 36C202.5 49.5 232.5 49.5 270 30V52.5H0V36Z").toPath()
 
 /** Lớp sóng sau mờ trắng 16%, lớp sóng trước trùng màu nền để phần đầu "chảy" vào thân trang. */
-private fun DrawScope.drawWave(background: Color) {
+private fun DrawScope.drawWave(background: Color, top: Float) {
     val s = size.width / 270f
     withTransform({
-        translate(0f, 188.25f * s)
+        translate(0f, top * s)
         scale(s, s, pivot = Offset.Zero)
     }) {
         drawPath(WaveBack, Color.White.copy(alpha = 0.16f))
@@ -101,56 +126,53 @@ private fun DrawScope.drawWave(background: Color) {
 }
 
 /** Hai vòng tròn đồng tâm sau minh họa: vòng ngoài nét đứt, vòng trong nét liền (tâm tại 135; 112,5). */
-private fun DrawScope.drawRings() {
+private fun DrawScope.drawRings(spec: HeroSpec) {
     val s = size.width / 270f
-    val center = Offset(135f * s, 112.5f * s)
+    val k = spec.k
+    val center = Offset(135f * s, spec.cy * s)
     drawCircle(
-        Color.White.copy(alpha = 0.16f), radius = 91.5f * s, center = center,
+        Color.White.copy(alpha = 0.16f), radius = 91.5f * k * s, center = center,
         style = Stroke(width = 0.6f * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.4f * s, 2.4f * s))),
     )
-    drawCircle(Color.White.copy(alpha = 0.22f), radius = 72.375f * s, center = center, style = Stroke(width = 0.6f * s))
+    drawCircle(Color.White.copy(alpha = 0.22f), radius = 72.375f * k * s, center = center, style = Stroke(width = 0.6f * s))
 }
 
 /** Đĩa sáng mờ (đường kính 120) nằm sau nhóm nhân vật, đậm ở tâm và nhạt dần ra mép. */
-private fun DrawScope.drawGlowDisc() {
+private fun DrawScope.drawGlowDisc(spec: HeroSpec) {
     val s = size.width / 270f
-    val center = Offset(135f * s, 112.5f * s)
+    val center = Offset(135f * s, spec.cy * s)
+    val r = 60f * spec.k * s
     drawCircle(
-        Brush.radialGradient(
-            listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f)),
-            center = center, radius = 60f * s,
-        ),
-        radius = 60f * s, center = center,
+        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f)), center = center, radius = r),
+        radius = r, center = center,
     )
 }
 
 /** Năm bạn quanh đồng xu: ảnh 117,96 × 102,56 đặt tại (76,02; 62,92), có bóng xanh đậm phía dưới. */
 @Composable
-private fun HeroIllustration(u: Dp) {
+private fun HeroIllustration(u: Dp, spec: HeroSpec) {
+    val k = spec.k
     Box(
-        Modifier.offset(u * (135f - 55.247f), u * (111f - 55.247f)).size(u * 110.494f)
+        Modifier.offset(u * (135f - 55.247f * k), u * (spec.cy - 1.5f * k - 55.247f * k)).size(u * 110.494f * k)
             .shadow(u * 10f, CircleShape, ambientColor = Color.Transparent, spotColor = Color(0xFF0A1E64).copy(alpha = 0.38f))
             .background(Color(0xFFDCE7FE), CircleShape),
     )
     Image(
         painterResource(R.drawable.login_crew), contentDescription = null,
-        modifier = Modifier.offset(u * 76.02f, u * 62.92f).size(u * 117.964f, u * 102.557f),
+        modifier = Modifier.offset(u * (135f + (76.02f - 135f) * k), u * (spec.cy + (62.92f - 112.5f) * k)).size(u * 117.964f * k, u * 102.557f * k),
     )
 }
 
 /** Hai ngôi sao lấp lánh trắng (9 và 7,5) hai bên nhóm nhân vật. */
 @Composable
-private fun HeroSparkles(u: Dp) {
-    Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(u * 69f, u * 55.5f).size(u * 9f))
-    Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(u * 202.5f, u * 123f).size(u * 7.5f))
+private fun HeroSparkles(u: Dp, spec: HeroSpec) {
+    for ((x, y, size) in spec.sparkles) Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(u * x, u * y).size(u * size))
 }
 
 /** Ba đồng xu vàng nổi (19,5 / 13,5 / 10,5) với bóng xanh đậm nhẹ. */
 @Composable
-private fun HeroCoins(u: Dp) {
-    Coin(u, x = 34.5f, y = 88.5f, size = 19.5f)
-    Coin(u, x = 222f, y = 69f, size = 13.5f)
-    Coin(u, x = 229.5f, y = 160.5f, size = 10.5f)
+private fun HeroCoins(u: Dp, spec: HeroSpec) {
+    for ((x, y, size) in spec.coins) Coin(u, x, y, size)
 }
 
 @Composable
